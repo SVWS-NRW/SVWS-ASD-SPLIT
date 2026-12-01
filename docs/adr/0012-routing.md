@@ -1,0 +1,24 @@
+# ADR 0012: Clientseitiges Routing
+
+## Status
+
+Accepted (übernommen aus SVWS-Prognos)
+
+## Entscheidung
+
+* Vue Router 4 mit `createWebHashHistory()` – nötig für statisches Hosting und `file://` in Electron
+* Routen mit `meta.requiresAuth` sind nur mit Verbindung erreichbar, sonst Umleitung auf `connect`
+* Unbekannte Pfade → `/connect`
+
+## Routen (Stand Grundgerüst)
+
+| Name | Pfad | View | Auth |
+|---|---|---|---|
+| `connect` | `/connect` | ConnectView | Nein |
+| `dashboard` | `/` | DashboardView | Ja |
+
+Weitere Routen (Zuordnung, Statistik-Datenbanken, Protokoll) folgen mit den Fach-ADRs.
+
+## Konsequenzen
+
+* Ein Reload verliert die Verbindung (ADR 0010) und führt zurück zur Anmeldung

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B1F5C"/>
+      <stop offset="100%" stop-color="#6D3FA8"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F7B32B"/>
+      <stop offset="100%" stop-color="#F28F3B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Hintergrund mit abgerundeten Ecken -->
+  <rect x="0" y="0" width="256" height="256" rx="38" fill="url(#bg)"/>
+
+  <!-- Gemeinsame Datenbank (oben, weiß) -->
+  <g fill="white">
+    <ellipse cx="128" cy="40" rx="40" ry="11"/>
+    <rect x="88" y="40" width="80" height="44"/>
+    <ellipse cx="128" cy="84" rx="40" ry="11"/>
+  </g>
+  <g fill="none" stroke="#6D3FA8" stroke-width="3" stroke-opacity="0.45">
+    <path d="M88 55 a40 11 0 0 0 80 0"/>
+    <path d="M88 70 a40 11 0 0 0 80 0"/>
+  </g>
+
+  <!-- Aufteilung -->
+  <path d="M128 100 V118 M128 118 L72 140 M128 118 L184 140"
+        fill="none" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.85"/>
+
+  <!-- Statistik-Datenbank Schulnummer A (weiß, halbtransparent) -->
+  <g fill="white" fill-opacity="0.55">
+    <ellipse cx="72" cy="158" rx="30" ry="8"/>
+    <rect x="42" y="158" width="60" height="34"/>
+    <ellipse cx="72" cy="192" rx="30" ry="8"/>
+  </g>
+
+  <!-- Statistik-Datenbank Schulnummer B (gold) -->
+  <g fill="url(#gold)">
+    <ellipse cx="184" cy="158" rx="30" ry="8"/>
+    <rect x="154" y="158" width="60" height="34"/>
+    <ellipse cx="184" cy="192" rx="30" ry="8"/>
+  </g>
+
+  <!-- Beschriftung -->
+  <text x="128" y="238"
+        text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="20" font-weight="bold"
+        fill="white" fill-opacity="0.7" letter-spacing="3">ASD-SPLIT</text>
+</svg>
