@@ -21,9 +21,9 @@ Accepted (übernommen aus SVWS-Prognos)
 
 ## Weitere Anmeldungen (geplant, ADR 0003)
 
-Für das Anlegen der Statistik-Datenbanken ist eine zweite Anmeldung mit einem privilegierten
-Datenbank-Benutzer nötig. Sie folgt denselben Regeln (nur im Arbeitsspeicher, nie geloggt) und
-wird erst im entsprechenden Arbeitsschritt abgefragt.
+Für das Anlegen der Statistik-Datenbanken werden der MariaDB-Root-Zugang und der neue
+Datenbank-Benutzer im Dialog abgefragt (ADR 0020). Sie leben nur im Formular und in einem
+Einmal-Client und werden nach dem Vorgang verworfen.
 
 ## Konsequenzen
 

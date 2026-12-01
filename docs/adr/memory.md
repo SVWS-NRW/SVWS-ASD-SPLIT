@@ -30,12 +30,13 @@ Technik, Aussehen und Konventionen sind 1:1 von **SVWS-Prognos** übernommen
 | Bereich | Stand |
 |---|---|
 | Anmeldung gemeinsame DB | ✅ `ConnectView` → `authStore.connect()` → `GET /schule/stammdaten` |
-| Dashboard | ✅ Info-Kachel (Schulnummer, Schule, Schema …); Kacheln „Stammschul-Zuordnung“ und „Statistik-Datenbanken erzeugen“ gesperrt („in Planung“) |
-| Stammschul-Zuordnung | ⏳ Vermerkarten mit 6-stelliger Bezeichnung = Schulnummern (ADR 0015) |
+| Dashboard | ✅ Kacheln: Info, Stammschul-Zuordnung, Statistik-Datenbanken erzeugen, Einstellungen |
+| Stammschul-Zuordnung | ✅ `/zuordnung`, Reiter Schüler + Lehrkräfte (ADR 0019): Kacheln, Jahrgangsmatrix, Abordnungsmatrix, Stundenbalken, Hinweise. Logik in `services/zuordnung.ts` (+ Test), Daten in `stores/zuordnung.ts` |
 | Abschnitte | aktueller (1. Hj.) + letzter vor den Sommerferien (ADR 0016) |
 | Zielschemata | Name = Schulnummer, SQLite-Sicherung vor Neuanlage (ADR 0017) |
 | Lehrkräfte / Unterricht | Vorgabe der Anwender, Schüleranzahl je Schulnummer als Hilfe (ADR 0018) |
-| Statistik-Datenbanken | ⏳ privilegierte Anmeldung, `/api/schema/create/{schema}/init/{schulnummer}` |
+| Statistik-Datenbanken | 🟡 Anlegen + Initialisieren + Prüfen (ADR 0020, `/statistik-datenbanken`); Root, DB-Benutzer und Admin-Kennwort werden abgefragt, nie gespeichert. Ein Durchgang: prüfen → anlegen → init → Admin-Kennwort → Anmeldung prüfen; vorhandene Schemata = „angelegt“ (kein Knopf). Sichern/Neuanlegen vorhandener Schemata und Übertragung fehlen |
+| Einstellungen | ✅ `/einstellungen`: Schulnummern in globaler Client-Config (`SVWS-ASD-Split` / `schulnummern`), Stand `asdsplit`: `["184883","190860"]` |
 
 ## Testdatenbank
 
@@ -46,6 +47,7 @@ Technik, Aussehen und Konventionen sind 1:1 von **SVWS-Prognos** übernommen
 | Stammschulen | 190860 = Primarstufe (Jg. 01–04), 184883 = Gesamtschule ohne Oberstufe (Jg. 05–10); Vorbild Laborschule Bielefeld; Vermerkarten-ID 11 bzw. 10 |
 | Abschnitte | 2025/2 (ID 2, Vorabschnitt) und 2026/1 (ID 1, aktuell) |
 | Katalog Schulen | 190860 → Kürzel `LSB-G` (Schulform G, ID 213), 184883 → `LSB-GE` (Schulform GE, ID 212) – Daten aus der Schuldatei, `scripts/testdaten-schulkatalog.mjs` |
+| Herkunftsschule | alle Schüler ab Jg. 05 (530, inkl. Abschlussschüler) kommen von 190860 (Katalog-ID 213), Entlassjahrgang 04, Wechsel Sek I passend zum Jahrgang, erste Schulform Sek I GE – `scripts/testdaten-herkunft.mjs` |
 | 2026/1 | 825 Schüler (750 aktiv, 75 Neuaufnahme), 180 Lehrkräfte – SVWS-MockFactory `--full-setup` |
 | Unterricht 2026/1 | 6525 Leistungsdaten, 42 jahrgangsübergreifende Kurse (Jg. 04+05, 01–03, 07–10) – `scripts/testdaten-unterricht.mjs` |
 | Lehrkräfte 2026/1 | 79 Stammschule 190860, 101 Stammschule 184883 (Feld `stammschulnummer` der Personalabschnittsdaten); 33 mit Einsatzstatus A (auch an der anderen Schulnummer tätig); Teilzeit P 28 / GE 24; Pflichtstundensoll Vollzeit 28 bzw. 25,5 – `scripts/testdaten-lehrer.mjs` (ALTH, ID 92, von Hand gepflegt und ausgenommen) |
@@ -65,7 +67,8 @@ Jg. 01–03 SU `SU-13a1` … (nur 190860), Jg. 07–10 KU `KU-710a1` … (nur 18
 liefern sporadisch HTTP 500 (Kollision bei der ID-Vergabe). `POST /kurse/create` lehnt `schueler` und
 `weitereLehrer` im Body ab (HTTP 400). `POST /schule/schulen/create` lehnt `schulnummerIntern` ab (setzt der Server
 selbst), `schulnummerStatistik` ist nur beim Anlegen erlaubt. Die Schuldatei des Servers
-(`GET /schuldatei/schule/{schulnummer}`) liefert amtliche Schuldaten mit Gültigkeitszeiträumen.
+(`GET /schuldatei/schule/{schulnummer}`) liefert amtliche Schuldaten mit Gültigkeitszeiträumen. `idHerkunftSchulformVorherigeSchule` gilt nur für
+„sonstige Schulen“ (interne Schulnummer 2…); bei Katalogschulen kommt die Schulform aus dem Katalogeintrag.
 
 Abschluss und Entlassung liegen an zwei Stellen: `PATCH /abschluesse/schueler/lernabschnittsdaten/{idLernabschnitt}`
 (`idAbschluss` = Katalog-ID, `idAbschlussart` 1 = erreicht / 2 = ohne, PO in Kurzform `APO-SI20`; der Server
@@ -82,8 +85,19 @@ Schüler eines Abschnitts deshalb über Lernabschnitt bzw. Klasse des Abschnitts
 | Endpunkt | Wo |
 |---|---|
 | `GET /db/{schema}/schule/stammdaten` | `svwsService.loadSchulstammdaten()` |
+| `GET /schule/vermerkarten`, `/schueler/vermerke/vermerkart/{id}`, `/schule/schulen`, `/jahrgaenge`, `/faecher` | Zuordnung Schüler |
+| `GET /klassen/details/abschnitt/{id}`, `/kurse/abschnitt/{id}` | Schüler je Klasse, Kurse mit Schülern |
+| `GET /schueler/lernabschnittsdaten/{idSchueler}/{idAbschnitt}` (enthält `leistungsdaten`) | Unterricht je Schüler (parallel, 8 gleichzeitig) |
+| `GET /lehrer`, `/lehrer/{id}/personaldaten` | Lehrkräfte: Stammschule, Einsatzstatus, Soll |
+| `GET/PUT /client/config/SVWS-ASD-Split[/global/schulnummern]` | Schulnummern-Einstellung; PUT-Body ist ein JSON-String → doppelt `JSON.stringify` |
+| `GET /config/db/schemata` (Server-Wurzel) | vorhandene Schemata |
+| `POST /api/schema/root/create/{schema}` (Root, Body `{user,password}`), `POST /db/{schema}/schule/init/{schulnummer}` (**SVWS-`Admin` ohne Kennwort**, nicht der DB-Benutzer), `POST /db/{schema}/benutzer/{id}/password` (JSON-String) | Statistik-Datenbank anlegen und Admin-Kennwort setzen (ADR 0020) |
+| `POST /api/schema/root/user/checkrootprivs`, `GET …/root/user/{user}/exists`, `POST …/root/user/checkpwd` (alle mit Root, Body `{user,password}`, Antwort `true`/`false`) | Zugänge vor dem Anlegen prüfen; DB-Benutzer dürfen mehrfach verwendet werden |
 | `GET /schule/vermerkarten`, `GET /schueler/vermerke/vermerkart/{id}` | Testdaten-Skripte, später Zuordnung |
 | `POST /schule/schuljahresabschnitte/vor-erstem` (ab Server 1.6) | `scripts/testdaten-abschluss.mjs` |
+
+**Nicht nutzen:** `GET /enm/v2/alle` (liefert zwar alles in einer Abfrage, enthält aber Passwort-Hashes und
+TOTP-Geheimnisse der Lehrkräfte und nur aktive Schüler). Einen Sammel-Endpunkt für Leistungsdaten gibt es nicht.
 
 ## Befehle
 

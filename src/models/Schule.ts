@@ -2,6 +2,7 @@ export interface SvwsSchuljahresabschnitt {
   id: number
   schuljahr: number
   abschnitt: number
+  idVorigerAbschnitt: number | null
 }
 
 /** Auszug aus `GET /db/{schema}/schule/stammdaten` (Schema `SchuleStammdaten`). */
@@ -19,4 +20,5 @@ export interface Schuljahresabschnitt {
   abschnitt: number
   bezeichnung: string
   istAktuell: boolean
+  idVorigerAbschnitt: number | null
 }

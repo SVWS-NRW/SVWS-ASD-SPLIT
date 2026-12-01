@@ -10,6 +10,18 @@ export const useSchuljahresabschnittStore = defineStore('schuljahresabschnitt', 
     abschnitte.value.find(a => a.id === aktuellId.value) ?? null
   )
 
+  /** Letzter Abschnitt vor dem aktuellen (ADR 0016): verknüpfter Vorgänger, sonst der zeitlich davor */
+  const vorabschnitt = computed(() => {
+    const a = aktuell.value
+    if (!a) return null
+    const verknuepft = abschnitte.value.find(x => x.id === a.idVorigerAbschnitt)
+    if (verknuepft) return verknuepft
+    const schluessel = (x: Schuljahresabschnitt) => x.schuljahr * 10 + x.abschnitt
+    return [...abschnitte.value]
+      .filter(x => schluessel(x) < schluessel(a))
+      .sort((x, y) => schluessel(y) - schluessel(x))[0] ?? null
+  })
+
   function setFromStammdaten(stammdaten: Schulstammdaten): void {
     abschnitte.value = stammdaten.abschnitte.map(a => ({
       id: a.id,
@@ -17,6 +29,7 @@ export const useSchuljahresabschnittStore = defineStore('schuljahresabschnitt', 
       abschnitt: a.abschnitt,
       bezeichnung: `${a.schuljahr}/${a.schuljahr + 1} · ${a.abschnitt}. Halbjahr`,
       istAktuell: a.id === stammdaten.idSchuljahresabschnitt,
+      idVorigerAbschnitt: a.idVorigerAbschnitt,
     }))
     aktuellId.value = stammdaten.idSchuljahresabschnitt
   }
@@ -26,5 +39,5 @@ export const useSchuljahresabschnittStore = defineStore('schuljahresabschnitt', 
     aktuellId.value = null
   }
 
-  return { abschnitte, aktuellId, aktuell, setFromStammdaten, clear }
+  return { abschnitte, aktuellId, aktuell, vorabschnitt, setFromStammdaten, clear }
 })

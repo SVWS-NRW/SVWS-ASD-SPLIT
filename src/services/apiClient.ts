@@ -61,3 +61,22 @@ export function destroyApiClient(): void {
   _client = null
   _rootClient = null
 }
+
+/**
+ * Einmal-Client mit eigenen Zugangsdaten (MariaDB-Root oder Datenbank-Benutzer eines Zielschemas),
+ * Basis = Server-Wurzel. Wird nirgends gespeichert: nur für die Dauer eines Vorgangs verwenden (ADR 0020).
+ */
+export function createZugangsClient(baseUrl: string, username: string, password: string): AxiosInstance {
+  const isElectron = typeof window !== 'undefined' && 'process' in window
+  const useProxy = !isElectron && import.meta.env.DEV
+  const headers: Record<string, string> = {
+    Authorization: buildAuthHeader(username, password),
+    'Content-Type': 'application/json',
+  }
+  if (useProxy) headers['X-Proxy-Target'] = baseUrl
+  return axios.create({
+    baseURL: useProxy ? '/svws-proxy' : baseUrl,
+    timeout: 300_000, // Anlegen und Initialisieren eines Schemas kann dauern
+    headers,
+  })
+}

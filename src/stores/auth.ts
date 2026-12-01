@@ -3,6 +3,8 @@ import { defineStore } from 'pinia'
 import { createApiClient, destroyApiClient } from '@/services/apiClient'
 import { loadSchulstammdaten } from '@/services/svwsService'
 import { useSchuljahresabschnittStore } from './schuljahresabschnitt'
+import { useZuordnungStore } from './zuordnung'
+import { useEinstellungenStore } from './einstellungen'
 
 export interface AuthConfig {
   baseUrl: string
@@ -47,6 +49,8 @@ export const useAuthStore = defineStore('auth', () => {
   function disconnect(): void {
     destroyApiClient()
     useSchuljahresabschnittStore().clear()
+    useZuordnungStore().clear()
+    useEinstellungenStore().clear()
     baseUrl.value = ''
     schema.value = ''
     username.value = ''

@@ -39,24 +39,32 @@
         </div>
       </div>
 
-      <!-- Schritt 1: Zuordnung (folgt, ADR 0003) -->
-      <div class="tile tile--gesperrt">
+      <!-- Schritt 1: Zuordnung (ADR 0019) -->
+      <div class="tile tile--nav tile--accent" @click="router.push({ name: 'zuordnung' })">
         <div class="tile-icon"><i class="pi pi-sitemap" /></div>
         <div class="tile-body">
           <span class="tile-title">Stammschul-Zuordnung</span>
-          <span class="tile-sub">Schüler den Schulnummern zuordnen und prüfen</span>
-          <span class="tile-badge">in Planung</span>
+          <span class="tile-sub">Schüler und Lehrkräfte den Schulnummern zuordnen und prüfen</span>
         </div>
         <i class="pi pi-chevron-right tile-arrow" />
       </div>
 
-      <!-- Schritt 2: Statistik-Datenbanken (folgt, ADR 0003) -->
-      <div class="tile tile--gesperrt">
+      <!-- Schritt 2: Statistik-Datenbanken (ADR 0020) -->
+      <div class="tile tile--nav" @click="router.push({ name: 'statistikdb' })">
         <div class="tile-icon"><i class="pi pi-clone" /></div>
         <div class="tile-body">
           <span class="tile-title">Statistik-Datenbanken erzeugen</span>
-          <span class="tile-sub">Schüler je Schulnummer in ein frisches Schema übertragen</span>
-          <span class="tile-badge">in Planung</span>
+          <span class="tile-sub">Je Schulnummer ein frisches Schema anlegen; Übertragung folgt</span>
+        </div>
+        <i class="pi pi-chevron-right tile-arrow" />
+      </div>
+
+      <!-- Einstellungen (ADR 0020) -->
+      <div class="tile tile--nav" @click="router.push({ name: 'einstellungen' })">
+        <div class="tile-icon"><i class="pi pi-cog" /></div>
+        <div class="tile-body">
+          <span class="tile-title">Einstellungen</span>
+          <span class="tile-sub">Schulnummern für die Statistik</span>
         </div>
         <i class="pi pi-chevron-right tile-arrow" />
       </div>

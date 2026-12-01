@@ -19,6 +19,8 @@ Accepted
 * Das Schema der gemeinsamen Datenbank darf nie Ziel sein. Ist sein Name gleich einer der
   Schulnummern, bricht ASD-Split ab.
 
+Umsetzung des Anlegens: ADR 0020.
+
 ## Begründung
 
 * Statistik-Datenbanken sind Momentaufnahmen (ADR 0003). Ältere Stände werden archiviert, nicht

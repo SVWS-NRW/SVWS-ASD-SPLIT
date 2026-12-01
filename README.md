@@ -20,8 +20,9 @@ normal weiter (Versetzung, neues Schuljahr usw.).
           Schulnr. A    Schulnr. B    Schulnr. C (selten)
 ```
 
-> **Stand:** Grundgerüst mit Anmeldung an der gemeinsamen Datenbank und Dashboard. Zuordnung und
-> Übertragung werden schrittweise spezifiziert – siehe [ADR 0003](docs/adr/0003-fachkonzept-schulnummern-split.md).
+> **Stand:** Anmeldung an der gemeinsamen Datenbank, Dashboard und Ansicht „Stammschul-Zuordnung“
+> (Schüler und Lehrkräfte, ADR 0019), Einstellungen und Anlegen der Statistik-Datenbanken (ADR 0020).
+> Die Übertragung der Daten wird schrittweise spezifiziert – siehe [ADR 0003](docs/adr/0003-fachkonzept-schulnummern-split.md).
 
 ## Architektur auf einen Blick
 
@@ -47,6 +48,8 @@ Technik, Aufbau und Aussehen entsprechen SVWS-Prognos, SVWS-Import und SVWS-Absc
 | Abschnitte | aktueller Abschnitt + letzter Abschnitt vor den Sommerferien | [0016](docs/adr/0016-schuljahresabschnitte.md) |
 | Zielschemata | Name = Schulnummer, Sicherung vor Neuanlage | [0017](docs/adr/0017-zielschemata-archivierung.md) |
 | Lehrkräfte / Unterricht | Aufteilung nach Vorgabe der Anwender | [0018](docs/adr/0018-lehrkraefte-unterricht.md) |
+| Zuordnungsansicht | Reiter Schüler/Lehrkräfte, Abordnungsmatrix, Teilabordnungen | [0019](docs/adr/0019-zuordnungsansicht.md) |
+| Statistik-Datenbanken | Schulnummern als globale Einstellung, Anlegen mit Root-Zugang (nicht gespeichert) | [0020](docs/adr/0020-statistik-datenbanken-anlegen.md) |
 
 Schnelleinstieg für neue Entwicklungssitzungen: [docs/adr/memory.md](docs/adr/memory.md).
 
@@ -89,6 +92,7 @@ node scripts/testdaten-unterricht.mjs    # Fächer, Klassenunterricht, jahrgangs
 node scripts/testdaten-schulkatalog.mjs  # Katalog Schulen: 190860 (LSB-G) und 184883 (LSB-GE) aus der Schuldatei
 node scripts/testdaten-lehrer.mjs        # Lehrkräfte: Stammschule, Einsatzstatus, Rechtsverhältnis, Teilzeit, Pflichtstundensoll
 node scripts/testdaten-lehrer-qualifikation.mjs  # Lehrämter, Lehrbefähigungen, Unterrichtsfächer
+node scripts/testdaten-herkunft.mjs      # Herkunftsschule 190860 für alle Schüler ab Jg. 05
 ```
 
 Die Grunddaten (Lehrkräfte, Klassen, Schüler) erzeugt SVWS-MockFactory. Details: [docs/adr/memory.md](docs/adr/memory.md).

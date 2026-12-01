@@ -25,6 +25,9 @@ src/
 
 * `ConnectView.vue` — Anmeldung an der gemeinsamen Datenbank
 * `DashboardView.vue` — Startseite mit Kacheln (Datenbank-Info, Arbeitsschritte)
+* `ZuordnungView.vue` — Stammschul-Zuordnung mit den Reitern `components/zuordnung/SchuelerZuordnung.vue`
+  und `LehrerZuordnung.vue` (ADR 0019)
+* `StatistikDbView.vue` — Statistik-Datenbanken anlegen; `EinstellungenView.vue` — Schulnummern (ADR 0020)
 
 ## Konsequenzen
 

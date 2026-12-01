@@ -51,7 +51,8 @@ deshalb von Anfang an listenbasiert (keine Felder wie `schuleA`/`schuleB`).
 ### Grundsätze
 
 1. **Die gemeinsame Datenbank wird nur gelesen.** Sie läuft nach der Statistik normal weiter
-   (Versetzung, neues Schuljahr usw.) und darf durch ASD-Split nicht verändert werden.
+   (Versetzung, neues Schuljahr usw.) und darf durch ASD-Split nicht verändert werden. Einzige
+   Ausnahme: die eigene Client-Einstellung mit den Schulnummern (ADR 0020).
 2. **Statistik-Datenbanken sind Momentaufnahmen.** Sie werden für einen Statistik-Termin frisch
    erzeugt, für die Abgabe genutzt und danach verworfen. Beim nächsten Termin entstehen sie neu
    aus dem dann aktuellen Stand – es gibt keine Fortschreibung und keine Rücksynchronisation.

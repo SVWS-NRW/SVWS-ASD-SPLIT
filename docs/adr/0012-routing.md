@@ -16,8 +16,11 @@ Accepted (übernommen aus SVWS-Prognos)
 |---|---|---|---|
 | `connect` | `/connect` | ConnectView | Nein |
 | `dashboard` | `/` | DashboardView | Ja |
+| `zuordnung` | `/zuordnung` | ZuordnungView (Reiter Schüler / Lehrkräfte, ADR 0019) | Ja |
+| `statistikdb` | `/statistik-datenbanken` | StatistikDbView (ADR 0020) | Ja |
+| `einstellungen` | `/einstellungen` | EinstellungenView – Schulnummern (ADR 0020) | Ja |
 
-Weitere Routen (Zuordnung, Statistik-Datenbanken, Protokoll) folgen mit den Fach-ADRs.
+Weitere Routen (Übertragung, Protokoll) folgen mit den Fach-ADRs.
 
 ## Konsequenzen
 

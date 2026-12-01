@@ -10,14 +10,14 @@ describe('mapSchulstammdaten', () => {
       bezeichnung2: 'Musterstadt',
       bezeichnung3: null,
       idSchuljahresabschnitt: 7,
-      abschnitte: [{ id: 7, schuljahr: 2026, abschnitt: 1, extra: 'x' }],
+      abschnitte: [{ id: 7, schuljahr: 2026, abschnitt: 1, idVorigerAbschnitt: 6, extra: 'x' }],
     })
     expect(result).toEqual({
       schulNr: 123456,
       schulform: 'GE',
       bezeichnung: 'Gesamtschule Musterstadt',
       idSchuljahresabschnitt: 7,
-      abschnitte: [{ id: 7, schuljahr: 2026, abschnitt: 1 }],
+      abschnitte: [{ id: 7, schuljahr: 2026, abschnitt: 1, idVorigerAbschnitt: 6 }],
     })
   })
 

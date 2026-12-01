@@ -14,8 +14,13 @@ Pinia (Setup-Stores) als State-Management-Lösung.
   Schulform, Schulbezeichnung. **Kein Passwort** – das liegt nur im Closure des API-Clients.
 * **`schuljahresabschnittStore`** — Abschnitte der gemeinsamen Datenbank, aktueller Abschnitt
 
-Geplant (mit den Fach-ADRs): Store für Schülerliste + Stammschul-Zuordnung, Store für
-Zielverbindungen und Übertragungsläufe (Fortschritt, Protokoll).
+* **`zuordnungStore`** — Stammschulen, Schüler- und Lehrerzeilen, Unterrichtseinheiten der
+  Zuordnungsansicht, Ladefortschritt (ADR 0019)
+
+* **`einstellungenStore`** — gespeicherte Schulnummern (globale Client-Konfiguration), Schulkatalog,
+  Schulnummern der Vermerkarten (ADR 0020)
+
+Geplant: Store für Übertragungsläufe (Fortschritt, Protokoll).
 
 ## Begründung
 

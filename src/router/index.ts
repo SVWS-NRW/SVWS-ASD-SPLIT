@@ -16,6 +16,24 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/zuordnung',
+      name: 'zuordnung',
+      component: () => import('@/views/ZuordnungView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/statistik-datenbanken',
+      name: 'statistikdb',
+      component: () => import('@/views/StatistikDbView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/einstellungen',
+      name: 'einstellungen',
+      component: () => import('@/views/EinstellungenView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/:pathMatch(.*)*',
       redirect: '/connect',
     },
