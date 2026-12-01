@@ -83,8 +83,12 @@ Schlägt der Build fehl, wird die Versionserhöhung lokal zurückgenommen.
 Für eine Testdatenbank (Verbindung aus `.env`, Probelauf jeweils mit `--dry-run`):
 
 ```bash
-node scripts/testdaten-stammschule.mjs   # Vermerkarten 184883/190860 + Stammschul-Vermerke im aktuellen Abschnitt
+node scripts/testdaten-stammschule.mjs   # Vermerkarten + Stammschul-Vermerke (Jg. 01–04 → 190860, 05–10 → 184883)
 node scripts/testdaten-abschluss.mjs     # Abschnitt 2025/2, Klassen 10a–c, 80 Abschlussschüler (Status 8)
+node scripts/testdaten-unterricht.mjs    # Fächer, Klassenunterricht, jahrgangsübergreifende Kurse
+node scripts/testdaten-schulkatalog.mjs  # Katalog Schulen: 190860 (LSB-G) und 184883 (LSB-GE) aus der Schuldatei
+node scripts/testdaten-lehrer.mjs        # Lehrkräfte: Stammschule, Einsatzstatus, Rechtsverhältnis, Teilzeit, Pflichtstundensoll
+node scripts/testdaten-lehrer-qualifikation.mjs  # Lehrämter, Lehrbefähigungen, Unterrichtsfächer
 ```
 
 Die Grunddaten (Lehrkräfte, Klassen, Schüler) erzeugt SVWS-MockFactory. Details: [docs/adr/memory.md](docs/adr/memory.md).

@@ -1,24 +1,38 @@
 #!/usr/bin/env node
 // Testdaten für Abschlussschüler im Vorabschnitt (ADR 0016): legt den Schuljahresabschnitt 2025/2
 // an (falls er fehlt), dort die Klassen 10a–10c und ca. 80 Schüler mit Status 8 (Abschluss) und
-// Lernabschnitt in Jahrgang 10. Vergibt außerdem die Stammschul-Vermerke (ADR 0015).
+// Lernabschnitt in Jahrgang 10. Vergibt die Stammschul-Vermerke (ADR 0015) und setzt den
+// erworbenen Abschluss (Lernabschnitt) sowie Entlassdatum, -jahrgang, -grund und Abschlussart
+// (Schulbesuch).
 //
 // Aufruf (Verbindungsdaten aus .env):
 //   node scripts/testdaten-abschluss.mjs --dry-run     # nur anzeigen
 //   node scripts/testdaten-abschluss.mjs               # anlegen
-//   node scripts/testdaten-abschluss.mjs --anzahl 80 --schulnummern 184883,190860
+//   node scripts/testdaten-abschluss.mjs --anzahl 80
 //
 // Achtung: Ein angelegter Schuljahresabschnitt lässt sich nicht wieder löschen.
 // Wiederholbar: Vorhandene Abschnitte, Klassen und Abschlussschüler werden mitgezählt, es wird nur
 // aufgefüllt.
 
 import { api, fail, schema } from './lib/svwsApi.mjs'
+import { sichereVermerkarten, gleicheVermerkeAb, stammschuleFuerJahrgang } from './lib/stammschule.mjs'
 
 const SCHULJAHR = 2025
 const HALBJAHR = 2
 const JAHRGANG = '10'
 const STATUS_ABSCHLUSS = 8
 const AUFNAHMEDATUM = '2016-08-01' // Einschulung Jg. 01 im Schuljahr 2016/17 → Jg. 10 in 2025/26
+const ENTLASSDATUM = '2026-07-17'  // letzter Schultag vor den Sommerferien 2026 in NRW
+const PRUEFUNGSORDNUNG = 'APO-SI20' // Kurzform; der Server speichert die Langform (z. B. GE/APO-SI20/5-10)
+
+// Verteilung der Abschlüsse (Katalog SchulabschlussAllgemeinbildend: id, Statistik-Schlüssel)
+const ABSCHLUESSE = [
+  { kuerzel: 'MSA_Q', id: 11000, schluessel: 'G', anteil: 30 },
+  { kuerzel: 'MSA', id: 10000, schluessel: 'F', anteil: 26 },
+  { kuerzel: 'EESA', id: 5001, schluessel: 'D', anteil: 14 },
+  { kuerzel: 'ESA', id: 2001, schluessel: 'C', anteil: 7 },
+  { kuerzel: 'OA', id: 0, schluessel: 'A', anteil: 3 },
+]
 
 const NACHNAMEN = ['Albers', 'Bergmann', 'Brinkmann', 'Dietrich', 'Ebert', 'Engel', 'Fischer', 'Franke',
   'Graf', 'Hahn', 'Hartmann', 'Heinrich', 'Hoffmann', 'Jansen', 'Kaiser', 'Keller', 'Klein', 'Koch',
@@ -41,10 +55,6 @@ function option(name, fallback) {
 }
 const anzahl = Number(option('--anzahl', '80'))
 if (!Number.isInteger(anzahl) || anzahl < 1) fail('--anzahl erwartet eine positive ganze Zahl')
-const schulnummern = option('--schulnummern', '184883,190860').split(',').map(s => s.trim()).filter(Boolean)
-if (schulnummern.length < 2 || schulnummern.some(s => !/^\d{6}$/.test(s))) {
-  fail('--schulnummern erwartet mindestens zwei 6-stellige Schulnummern, z. B. 184883,190860')
-}
 
 // Fester Zufall, damit wiederholte Läufe dieselben Namen erzeugen
 let seed = 20252
@@ -152,40 +162,69 @@ for (let i = 0; i < anzahl; i++) {
   if (neue.length % 20 === 0) console.log(`  … ${neue.length} Schüler`)
 }
 
-// ── 4. Stammschul-Vermerke (wie testdaten-stammschule.mjs: a → erste, b → gemischt, c → letzte) ──
+// ── 4. Stammschul-Vermerke (Regel nach Jahrgang, scripts/lib/stammschule.mjs) ──
 
-const arten = await api('GET', '/schule/vermerkarten')
-const artId = new Map(schulnummern.map(sn => [sn, arten.find(a => (a.bezeichnung ?? '').trim() === sn)?.id]))
-const fehlendeArten = schulnummern.filter(sn => artId.get(sn) == null)
-if (fehlendeArten.length > 0) {
-  console.log(`\n⚠ Vermerkarten fehlen (${fehlendeArten.join(', ')}) – zuerst scripts/testdaten-stammschule.mjs ausführen. Keine Vermerke vergeben.`)
-} else {
-  const alle = [...vorhandeneSchueler.map(s => ({ id: s.id, klasse: klassen.find(k => k.id === s.idKlasse) })), ...neue]
-    .filter(s => s.id != null)
-  const vorhandeneVermerke = new Set()
-  for (const [sn, id] of artId) {
-    for (const v of (await api('GET', `/schueler/vermerke/vermerkart/${id}`)) ?? []) vorhandeneVermerke.add(v.idSchueler)
+const plan = new Map([...vorhandeneSchueler.map(x => x.id), ...neue.map(x => x.id)]
+  .filter(id => id != null).map(id => [id, [stammschuleFuerJahrgang(JAHRGANG)]]))
+const artId = await sichereVermerkarten(dryRun)
+const vermerke = await gleicheVermerkeAb(plan, artId, dryRun)
+console.log(`\nStammschul-Vermerke (alle ${stammschuleFuerJahrgang(JAHRGANG)}): ${dryRun ? 'zu löschen' : 'gelöscht'} ${vermerke.geloescht}, ${dryRun ? 'anzulegen' : 'angelegt'} ${vermerke.angelegt}`)
+
+// ── 5. Abschluss und Entlassdaten ────────────────────────────────────────────
+
+const katalog = new Map((await api('GET', '/schule/allgemein/schulabschluesse/allgemeinbildend'))
+  .map(e => e.historie?.at(-1) ?? e).map(h => [h.id, h]))
+for (const a of ABSCHLUESSE) {
+  const h = katalog.get(a.id)
+  if (!h || h.kuerzel !== a.kuerzel || h.schluessel !== a.schluessel) {
+    fail(`Abschlusskatalog passt nicht zu ${a.kuerzel} (ID ${a.id}, Schlüssel ${a.schluessel}).`)
   }
-  const gemischt = new Map()
-  let vergeben = 0
-  for (const s of alle.sort((a, b) => a.id - b.id)) {
-    if (vorhandeneVermerke.has(s.id)) continue
-    const pos = klassen.indexOf(s.klasse)
-    let sn
-    if (pos % 3 === 0) sn = schulnummern[0]
-    else if (pos % 3 === 2) sn = schulnummern[schulnummern.length - 1]
-    else {
-      const n = gemischt.get(pos) ?? 0
-      gemischt.set(pos, n + 1)
-      sn = schulnummern[n % schulnummern.length]
-    }
-    await api('POST', '/schueler/vermerke', { idSchueler: s.id, idVermerkart: artId.get(sn), bemerkung: `Stammschule ${sn}` })
-    vergeben++
-  }
-  console.log(`\nStammschul-Vermerke vergeben: ${vergeben}`)
 }
+const entlassgruende = await api('GET', '/entlassgruende')
+const grundId = bezeichnung => entlassgruende.find(g => g.bezeichnung === bezeichnung)?.id ?? null
+const grundAbschluss = grundId('Normaler Abschluss')
+const grundOhne = grundId('Schulpflicht endet') ?? grundAbschluss
+
+// Feste Reihenfolge nach Schüler-ID, Anteile auf die tatsächliche Anzahl hochgerechnet
+const abschlussSchueler = [...vorhandeneSchueler.map(s => s.id), ...neue.map(s => s.id)]
+  .filter(id => id != null).sort((a, b) => a - b)
+const summeAnteile = ABSCHLUESSE.reduce((n, a) => n + a.anteil, 0)
+const zuteilung = []
+for (const a of ABSCHLUESSE) {
+  const n = Math.round(a.anteil * abschlussSchueler.length / summeAnteile)
+  for (let i = 0; i < n; i++) zuteilung.push(a)
+}
+while (zuteilung.length < abschlussSchueler.length) zuteilung.unshift(ABSCHLUESSE[0])
+
+const statistik = new Map(ABSCHLUESSE.map(a => [a.kuerzel, 0]))
+let gesetzt = 0
+for (const [i, idSchueler] of abschlussSchueler.entries()) {
+  const a = zuteilung[i]
+  statistik.set(a.kuerzel, statistik.get(a.kuerzel) + 1)
+  if (dryRun) continue
+  const lernabschnitt = ((await api('GET', `/schueler/lernabschnittsdaten/${idSchueler}/${abschnitt.id}`)) ?? [])[0]
+  if (!lernabschnitt) { console.log(`  ⚠ Schüler ${idSchueler}: kein Lernabschnitt in ${SCHULJAHR}/${HALBJAHR}`); continue }
+  const vorhanden = await api('GET', `/abschluesse/schueler/lernabschnittsdaten/${lernabschnitt.id}`)
+  const besuch = await api('GET', `/schueler/${idSchueler}/schulbesuch`)
+  if (vorhanden.idAbschlussart != null && besuch.entlassdatumDieseSchule != null) continue
+  const ohne = a.id === 0
+  await api('PATCH', `/abschluesse/schueler/lernabschnittsdaten/${lernabschnitt.id}`, {
+    pruefungsordnung: PRUEFUNGSORDNUNG,
+    idAbschluss: a.id,
+    idAbschlussart: ohne ? 2 : 1, // 1 = Abschluss erreicht, 2 = ohne Abschluss
+    istAbschlussPrognose: false,
+  })
+  await api('PATCH', `/schueler/${idSchueler}/schulbesuch`, {
+    entlassdatumDieseSchule: ENTLASSDATUM,
+    idEntlassjahrgangDieseSchule: jahrgang.id,
+    idEntlassgrundDieseSchule: ohne ? grundOhne : grundAbschluss,
+    schluesselAbschlussartAllgemeinbildendDieseSchule: a.schluessel,
+  })
+  gesetzt++
+}
+console.log(`\nAbschlüsse ${dryRun ? 'geplant' : `gesetzt (${gesetzt} neu)`}: ${[...statistik].map(([k, n]) => `${k} ${n}`).join(', ')}`)
+console.log(`Entlassdatum ${ENTLASSDATUM}, Entlassjahrgang ${JAHRGANG}`)
 
 const jeKlasse = new Map()
 for (const s of neue) jeKlasse.set(s.klasse.kuerzel, (jeKlasse.get(s.klasse.kuerzel) ?? 0) + 1)
 console.log(`Neue Abschlussschüler je Klasse: ${[...jeKlasse].map(([k, n]) => `${k}: ${n}`).join(', ') || '–'}`)
-console.log('\nHinweis: Entlassdatum, Entlassjahrgang und erworbener Abschluss sind noch nicht gesetzt.')

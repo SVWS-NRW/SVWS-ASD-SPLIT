@@ -43,15 +43,35 @@ Technik, Aussehen und Konventionen sind 1:1 von **SVWS-Prognos** übernommen
 |---|---|
 | Schema | `asdsplit` auf `localhost:8443` (Server 1.6.0-SNAPSHOT, Verbindung aus `.env`) |
 | Gemeinsame Schulnummer | 198420 (PS, PRIMUS-Schule), Jahrgänge 01–10, Klassen a–c |
-| Stammschulen | 184883 und 190860 (Vorbild: Laborschule Bielefeld), Vermerkarten-ID 10 und 11 |
+| Stammschulen | 190860 = Primarstufe (Jg. 01–04), 184883 = Gesamtschule ohne Oberstufe (Jg. 05–10); Vorbild Laborschule Bielefeld; Vermerkarten-ID 11 bzw. 10 |
 | Abschnitte | 2025/2 (ID 2, Vorabschnitt) und 2026/1 (ID 1, aktuell) |
+| Katalog Schulen | 190860 → Kürzel `LSB-G` (Schulform G, ID 213), 184883 → `LSB-GE` (Schulform GE, ID 212) – Daten aus der Schuldatei, `scripts/testdaten-schulkatalog.mjs` |
 | 2026/1 | 825 Schüler (750 aktiv, 75 Neuaufnahme), 180 Lehrkräfte – SVWS-MockFactory `--full-setup` |
-| 2025/2 | Klassen 10a–c, 80 Schüler mit Status 8 (Abschluss) – `scripts/testdaten-abschluss.mjs` |
+| Unterricht 2026/1 | 6525 Leistungsdaten, 42 jahrgangsübergreifende Kurse (Jg. 04+05, 01–03, 07–10) – `scripts/testdaten-unterricht.mjs` |
+| Lehrkräfte 2026/1 | 79 Stammschule 190860, 101 Stammschule 184883 (Feld `stammschulnummer` der Personalabschnittsdaten); 33 mit Einsatzstatus A (auch an der anderen Schulnummer tätig); Teilzeit P 28 / GE 24; Pflichtstundensoll Vollzeit 28 bzw. 25,5 – `scripts/testdaten-lehrer.mjs` (ALTH, ID 92, von Hand gepflegt und ausgenommen) |
+| Lehrämter 2026/1 | je Lehrkraft 1 Lehramt (04 Grundschule 51, 00 Primarstufe 12, 19 Sek I + Primarstufe 34, 17 HRGe 42, 20 Sek I 16, 27 GyGe 20, 96 ohne Staatsprüfung 5) mit 2–3 Lehrbefähigungen; 381 Unterrichtsfächer – `scripts/testdaten-lehrer-qualifikation.mjs` |
+| 2025/2 | Klassen 10a–c, 80 Schüler mit Status 8 (Abschluss) – `scripts/testdaten-abschluss.mjs`; Abschlüsse MSA-Q 30, MSA 26, EESA 14, ESA 7, OA 3; Entlassdatum 17.07.2026, Entlassjahrgang 10 |
 
-Stammschul-Vermerke kommen aus `scripts/testdaten-stammschule.mjs` bzw. `testdaten-abschluss.mjs`.
-Verteilung je Jahrgang: Klasse a → 184883, Klasse b → gemischt, Klasse c → 190860. Fehlerfälle:
-ohne Vermerk sind die IDs 138, 275 und 412, mehrdeutig sind 549 und 686. Noch nicht vorhanden: Entlassdaten und
-Abschlüsse der Abschlussschüler, Abgänger (Status 9) und eine Unterrichtsverteilung.
+Stammschul-Vermerke kommen aus `scripts/testdaten-stammschule.mjs` (aktueller Abschnitt) und
+`testdaten-abschluss.mjs` (Abschlussschüler 2025/2), gemeinsame Regel in `scripts/lib/stammschule.mjs`.
+Die Skripte gleichen ab: abweichende Vermerke werden gelöscht, fehlende angelegt. Fehlerfälle:
+ohne Vermerk sind die IDs 138, 275 und 412, mehrdeutig sind 549 und 686. Noch nicht vorhanden: Abgänger (Status 9).
+
+Unterricht (Test-Stundentafel, keine amtliche): Klassenunterricht mit Kursart PUK, D/M bei der ersten
+Klassenleitung, übrige Fächer reihum auf alle Lehrkräfte. D/E/M in Jg. 05–10 stammen von MockFactory (mit
+Noten). Jahrgangsübergreifende Kurse (PUT, je Parallelität ca. 25 Schüler, anteilig aus jeder Klasse):
+Jg. 04+05 SP/KU/MU `SP-45a1` … (je ca. 13 Schüler 190860 + 13 Schüler 184883, Testfall ADR 0018),
+Jg. 01–03 SU `SU-13a1` … (nur 190860), Jg. 07–10 KU `KU-710a1` … (nur 184883). Leistungsdaten nur seriell anlegen: Parallele `POST /schueler/leistungsdaten/create`
+liefern sporadisch HTTP 500 (Kollision bei der ID-Vergabe). `POST /kurse/create` lehnt `schueler` und
+`weitereLehrer` im Body ab (HTTP 400). `POST /schule/schulen/create` lehnt `schulnummerIntern` ab (setzt der Server
+selbst), `schulnummerStatistik` ist nur beim Anlegen erlaubt. Die Schuldatei des Servers
+(`GET /schuldatei/schule/{schulnummer}`) liefert amtliche Schuldaten mit Gültigkeitszeiträumen.
+
+Abschluss und Entlassung liegen an zwei Stellen: `PATCH /abschluesse/schueler/lernabschnittsdaten/{idLernabschnitt}`
+(`idAbschluss` = Katalog-ID, `idAbschlussart` 1 = erreicht / 2 = ohne, PO in Kurzform `APO-SI20`; der Server
+speichert bei der PS `GE/APO-SI20/5-10`) und `PATCH /schueler/{id}/schulbesuch` (`entlassdatumDieseSchule`,
+`idEntlassjahrgangDieseSchule`, `idEntlassgrundDieseSchule`, `schluesselAbschlussartAllgemeinbildendDieseSchule` =
+einbuchstabiger Statistik-Schlüssel aus dem Abschlusskatalog → `Schueler.Entlassart`).
 
 **Stolperfalle:** `GET /schueler/abschnitt/{id}/auswahlliste` liefert für einen früheren Abschnitt
 auch alle Schüler, die dort gar keinen Lernabschnitt haben (2025/2: 905 Einträge statt 80). Die

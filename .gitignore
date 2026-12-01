@@ -6,6 +6,9 @@ dist/
 dist-ssr/
 release/
 
+# Vite-Cache (vorgebündelte Abhängigkeiten)
+.vite/
+
 # Umgebungsvariablen (enthalten ggf. Zugangsdaten)
 .env
 .env.local
