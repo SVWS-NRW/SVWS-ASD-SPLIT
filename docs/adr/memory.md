@@ -53,6 +53,7 @@ Technik, Aussehen und Konventionen sind 1:1 von **SVWS-Prognos** übernommen
 | Unterricht 2026/1 | 6525 Leistungsdaten, 42 jahrgangsübergreifende Kurse (Jg. 04+05, 01–03, 07–10) – `scripts/testdaten-unterricht.mjs` |
 | Klassenart / Organisationsform | alle 825 Schüler 2026/1: 7002 (Regelklasse) / 3001001 (Halbtag), aus der Klasse übernommen – `scripts/testdaten-klassenart.mjs` |
 | EP-Jahre | alle Schüler Jg. 01 und 02 (2026/1): E2 (`idEpJahre` 2) – `scripts/testdaten-epjahre.mjs` |
+| Statistik-Kürzel | alle Lehrkräfte: Kürzel ohne Umlaute/Sonderzeichen auf 4 Zeichen, bei Dopplung 3 Zeichen + Ziffer ab 1 – `scripts/testdaten-lehrer-kuerzel.mjs` |
 | Lehrkräfte 2026/1 | 79 Stammschule 190860, 101 Stammschule 184883 (Feld `stammschulnummer` der Personalabschnittsdaten); 33 mit Einsatzstatus A (auch an der anderen Schulnummer tätig); Teilzeit P 28 / GE 24; Pflichtstundensoll Vollzeit 28 bzw. 25,5 – `scripts/testdaten-lehrer.mjs` (ALTH, ID 92, von Hand gepflegt und ausgenommen) |
 | Lehrämter 2026/1 | je Lehrkraft 1 Lehramt (04 Grundschule 51, 00 Primarstufe 12, 19 Sek I + Primarstufe 34, 17 HRGe 42, 20 Sek I 16, 27 GyGe 20, 96 ohne Staatsprüfung 5) mit 2–3 Lehrbefähigungen; 381 Unterrichtsfächer – `scripts/testdaten-lehrer-qualifikation.mjs` |
 | 2025/2 | Klassen 10a–c, 80 Schüler mit Status 8 (Abschluss) – `scripts/testdaten-abschluss.mjs`; Abschlüsse MSA-Q 30, MSA 26, EESA 14, ESA 7, OA 3; Entlassdatum 17.07.2026, Entlassjahrgang 10 |

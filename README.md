@@ -93,6 +93,7 @@ node scripts/testdaten-unterricht.mjs    # Fächer, Klassenunterricht, jahrgangs
 node scripts/testdaten-schulkatalog.mjs  # Katalog Schulen: 190860 (LSB-G) und 184883 (LSB-GE) aus der Schuldatei
 node scripts/testdaten-lehrer.mjs        # Lehrkräfte: Stammschule, Einsatzstatus, Rechtsverhältnis, Teilzeit, Pflichtstundensoll
 node scripts/testdaten-lehrer-qualifikation.mjs  # Lehrämter, Lehrbefähigungen, Unterrichtsfächer
+node scripts/testdaten-lehrer-kuerzel.mjs  # Statistik-Kürzel aus dem Kürzel (4 Zeichen, eindeutig)
 node scripts/testdaten-herkunft.mjs      # Herkunftsschule 190860 für alle Schüler ab Jg. 05
 node scripts/testdaten-klassenart.mjs     # Klassenart und Organisationsform der Schüler aus der Klasse
 node scripts/testdaten-epjahre.mjs        # EP-Jahre E2 für die Jahrgänge 01 und 02
