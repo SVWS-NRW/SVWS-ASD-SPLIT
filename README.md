@@ -21,8 +21,8 @@ normal weiter (Versetzung, neues Schuljahr usw.).
 ```
 
 > **Stand:** Anmeldung an der gemeinsamen Datenbank, Dashboard und Ansicht „Stammschul-Zuordnung“
-> (Schüler und Lehrkräfte, ADR 0019), Einstellungen und Anlegen der Statistik-Datenbanken (ADR 0020).
-> Die Übertragung der Daten wird schrittweise spezifiziert – siehe [ADR 0003](docs/adr/0003-fachkonzept-schulnummern-split.md).
+> (Schüler und Lehrkräfte, ADR 0019), Einstellungen, Anlegen der Statistik-Datenbanken (ADR 0020) und Übertragung von
+> Lehrkräften, Klassen, Schülern und Unterricht (ADR 0021).
 
 ## Architektur auf einen Blick
 
@@ -50,6 +50,7 @@ Technik, Aufbau und Aussehen entsprechen SVWS-Prognos, SVWS-Import und SVWS-Absc
 | Lehrkräfte / Unterricht | Aufteilung nach Vorgabe der Anwender | [0018](docs/adr/0018-lehrkraefte-unterricht.md) |
 | Zuordnungsansicht | Reiter Schüler/Lehrkräfte, Abordnungsmatrix, Teilabordnungen | [0019](docs/adr/0019-zuordnungsansicht.md) |
 | Statistik-Datenbanken | Schulnummern als globale Einstellung, Anlegen mit Root-Zugang (nicht gespeichert) | [0020](docs/adr/0020-statistik-datenbanken-anlegen.md) |
+| Übertragung | Grundgerüst, Lehrkräfte, Klassen, Schüler, Unterricht; Protokoll und Abgleich | [0021](docs/adr/0021-datenuebertragung.md) |
 
 Schnelleinstieg für neue Entwicklungssitzungen: [docs/adr/memory.md](docs/adr/memory.md).
 
@@ -93,6 +94,8 @@ node scripts/testdaten-schulkatalog.mjs  # Katalog Schulen: 190860 (LSB-G) und 1
 node scripts/testdaten-lehrer.mjs        # Lehrkräfte: Stammschule, Einsatzstatus, Rechtsverhältnis, Teilzeit, Pflichtstundensoll
 node scripts/testdaten-lehrer-qualifikation.mjs  # Lehrämter, Lehrbefähigungen, Unterrichtsfächer
 node scripts/testdaten-herkunft.mjs      # Herkunftsschule 190860 für alle Schüler ab Jg. 05
+node scripts/testdaten-klassenart.mjs     # Klassenart und Organisationsform der Schüler aus der Klasse
+node scripts/testdaten-epjahre.mjs        # EP-Jahre E2 für die Jahrgänge 01 und 02
 ```
 
 Die Grunddaten (Lehrkräfte, Klassen, Schüler) erzeugt SVWS-MockFactory. Details: [docs/adr/memory.md](docs/adr/memory.md).
@@ -113,7 +116,7 @@ Unter [data/openAPI/](data/openAPI/) liegen Snapshots der Schnittstelle des SVWS
 |---|---|---|
 | `server.json` | OpenAPI-Beschreibung der Schema-API (`/db/{schema}/…`) | `https://localhost:8443/openapi/server.json` |
 | `allinone.json` | Alle ASD-/Core-Types-Kataloge | `https://localhost:8443/types/allinone.json` |
-| `privileged.json` *(folgt)* | Schema-Verwaltung (`/api/schema/…`), nur mit Anmeldung | `https://localhost:8443/openapi/privileged.json` |
+| `privileged.json` | Schema-Verwaltung (`/api/schema/…`), nur mit Anmeldung | `https://localhost:8443/openapi/privileged.json` |
 
 ```bash
 curl -k -o data/openAPI/server.json    https://localhost:8443/openapi/server.json

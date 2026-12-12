@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed – Grundsatz steht, Oberfläche und Datenumfang folgen
+Accepted – automatische Aufteilung umgesetzt (ADR 0021); Vorgabe von Hand offen
 
 ## Kontext
 
@@ -23,11 +23,27 @@ Schulnummer die Lehrkräfte mit ihren Stunden und eine Unterrichtsverteilung.
 * Eine Unterrichtseinheit wird in die Datenbank jeder Schulnummer übertragen, aus der Schüler
   darin sitzen.
 
+## Gemischter Unterricht (entschieden am 12.12.2026)
+
+* Ein Kurs bzw. Klassenunterricht mit Schülern mehrerer Schulnummern erscheint **in jeder**
+  beteiligten Statistik-Datenbank, jeweils mit den eigenen Schülern.
+* Die Wochenstunden bekommt die Lehrkraft nur **anteilig oder in einer Datenbank**, damit nichts
+  doppelt auf das Pflichtstundensoll zählt. Bei einer Wochenstunde hat der Kurs in einer Datenbank
+  1, in der anderen **0** Wochenstunden.
+* **Die Schüler behalten in jeder Datenbank die vollen Stunden** (Kurs `wochenstunden`,
+  Leistungsdaten). Aufgeteilt werden nur die Lehrerstunden (Kurs `wochenstundenLehrer`, weitere
+  Lehrkräfte, Zusatzkräfte).
+* Umsetzung: ganze Stunden nach Schüleranteil, Reste werden je Lehrkraft über alle Einheiten
+  ausgeglichen.
+* Gemischter **Klassenunterricht ohne Kurs** lässt sich nicht teilen, weil die Lehrerstunden in den
+  Leistungsdaten der Schüler stehen. Er zählt ganz in einer Datenbank; in den anderen stehen die
+  Leistungsdaten ohne Lehrkraft.
+* Das Pflichtstundensoll wird mitgeteilt: Jede andere Schulnummer erhält die dort erteilten Stunden,
+  die Stammschule den Rest. Die Summe entspricht dem Soll.
+
 ## Offene Punkte
 
-1. In welchen Feldern stehen Wochenstunden sowie Mehr- und Minderleistung (Personalabschnittsdaten:
-   Soll, Anrechnungen, Mehr-/Minderleistung)? Gibt es Plausibilitätsprüfungen?
-2. Wird Unterricht mit Schülern mehrerer Schulnummern in jede Datenbank voll übertragen oder nur
-   mit den jeweiligen Schülern? Was passiert dabei mit den Wochenstunden des Unterrichts?
-3. Wie wird die Vorgabe festgehalten? Nur für den aktuellen Lauf oder als Datei, die sich beim
-   nächsten Termin wieder laden lässt?
+1. Soll die Anwenderin bzw. der Anwender die vorgeschlagene Aufteilung ändern können, und wird sie
+   für den nächsten Termin gespeichert?
+2. Sollen Anrechnungen, Mehr- und Minderleistungen auf die Schulnummern verteilt werden können?
+   Derzeit stehen sie nur an der Stammschule.

@@ -46,7 +46,7 @@
           </dl>
           <Message v-if="z.sperre" severity="error" :closable="false" size="small">{{ z.sperre }}</Message>
           <Message v-else-if="z.vorhanden && !ergebnis[z.schulnummer]" severity="secondary" :closable="false" size="small">
-            Die Statistik-Datenbank ist auf dem Server vorhanden. Sichern, löschen und neu anlegen folgt (ADR 0017).
+            Die Statistik-Datenbank ist auf dem Server vorhanden. Beim Neuanlegen wird sie gelöscht; vorher lässt sie sich sichern.
           </Message>
           <div v-if="ergebnis[z.schulnummer]" class="ergebnis">
             <i class="pi pi-check-circle" />
@@ -59,9 +59,15 @@
           </div>
           <footer class="karte-fuss">
             <Button
-              v-if="!z.vorhanden"
-              label="Anlegen…"
-              icon="pi pi-plus"
+              v-if="z.vorhanden && !z.sperre"
+              label="Daten übertragen…"
+              icon="pi pi-upload"
+              @click="uebertragungZiel = z.schulnummer"
+            />
+            <Button
+              :label="z.vorhanden ? 'Neu anlegen…' : 'Anlegen…'"
+              :icon="z.vorhanden ? 'pi pi-replay' : 'pi pi-plus'"
+              :severity="z.vorhanden ? 'secondary' : undefined"
               :disabled="!!z.sperre"
               @click="oeffneDialog(z)"
             />
@@ -70,19 +76,21 @@
       </div>
     </template>
 
+    <UebertragungDialog :schulnummer="uebertragungZiel" @schliessen="uebertragungZiel = null" />
+
     <!-- Dialog: Zugangsdaten abfragen und anlegen -->
     <Dialog
       v-model:visible="dialogOffen"
       modal
-      :header="`Statistik-Datenbank ${aktuell?.schema ?? ''} anlegen`"
+      :header="`Statistik-Datenbank ${aktuell?.schema ?? ''} ${ersetzen ? 'neu ' : ''}anlegen`"
       :style="{ width: '40rem' }"
-      :closable="!laeuft"
+      :closable="!laeuft && !sichert"
       @hide="vergissZugaenge"
     >
       <form class="formular" autocomplete="off" @submit.prevent="anlegen">
         <fieldset class="gruppe" :disabled="laeuft || fertig">
           <legend>MariaDB-Root</legend>
-          <p class="gruppe-text">Nur zum Anlegen des Schemas. Das Kennwort wird nicht gespeichert und nach dem Vorgang verworfen.</p>
+          <p class="gruppe-text">Nur zum Sichern, Löschen und Anlegen des Schemas. Das Kennwort wird nicht gespeichert und nach dem Vorgang verworfen.</p>
           <div class="feld">
             <label for="root-benutzer">Benutzer</label>
             <InputText id="root-benutzer" v-model="root.benutzer" autocomplete="off" />
@@ -91,6 +99,30 @@
             <label for="root-kennwort">Kennwort</label>
             <Password id="root-kennwort" v-model="root.kennwort" :feedback="false" toggle-mask input-class="w-full" autocomplete="new-password" />
           </div>
+        </fieldset>
+
+        <fieldset v-if="ersetzen" class="gruppe" :disabled="laeuft || sichert || fertig">
+          <legend>Vorhandene Datenbank</legend>
+          <p class="gruppe-text">
+            Das Schema {{ aktuell?.schema }} wird gelöscht, alle Daten darin gehen verloren. Vorher lässt es sich als
+            SQLite-Datei sichern (mit dem Root-Zugang von oben).
+          </p>
+          <div class="sicherung">
+            <Button
+              type="button"
+              label="Sicherung herunterladen"
+              icon="pi pi-download"
+              severity="secondary"
+              :loading="sichert"
+              :disabled="!root.benutzer.trim() || !root.kennwort || fertig"
+              @click="sichern"
+            />
+            <span v-if="sicherung" class="gruppe-text">Heruntergeladen: <code>{{ sicherung }}</code></span>
+          </div>
+          <label class="bestaetigung">
+            <Checkbox v-model="bestaetigt" binary :disabled="laeuft || fertig" />
+            <span>Die Sicherung ist gespeichert oder wird nicht gebraucht. Schema {{ aktuell?.schema }} löschen.</span>
+          </label>
         </fieldset>
 
         <fieldset class="gruppe" :disabled="laeuft || fertig">
@@ -142,14 +174,19 @@
           </li>
         </ol>
 
-        <Message v-if="unvollstaendig" severity="error" :closable="false">
-          Das Schema {{ aktuell?.schema }} wurde angelegt, die Einrichtung aber nicht abgeschlossen. Bitte das Schema
-          im SVWS-AdminClient löschen und erneut anlegen. Löschen und neu anlegen in ASD-Split folgt (ADR 0017).
-        </Message>
+        <Message v-if="abbruch" severity="error" :closable="false">{{ abbruch }}</Message>
 
         <div class="dialog-aktionen">
-          <Button v-if="!fertig" type="button" label="Abbrechen" text :disabled="laeuft" @click="dialogOffen = false" />
-          <Button v-if="!fertig" type="submit" label="Anlegen" icon="pi pi-database" :loading="laeuft" />
+          <Button v-if="!fertig" type="button" label="Abbrechen" text :disabled="laeuft || sichert" @click="dialogOffen = false" />
+          <Button
+            v-if="!fertig"
+            type="submit"
+            :label="ersetzen ? 'Löschen und neu anlegen' : 'Anlegen'"
+            icon="pi pi-database"
+            :severity="ersetzen ? 'danger' : undefined"
+            :loading="laeuft"
+            :disabled="sichert || (ersetzen && !bestaetigt)"
+          />
           <Button v-else type="button" label="Schließen" @click="dialogOffen = false" />
         </div>
       </form>
@@ -161,16 +198,19 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
 import Message from 'primevue/message'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+import UebertragungDialog from '@/components/statistik/UebertragungDialog.vue'
 import SchulnummerMarke from '@/components/zuordnung/SchulnummerMarke.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useEinstellungenStore } from '@/stores/einstellungen'
 import {
-  ADMIN_BENUTZER, ANLEGE_SCHRITTE, ladeSchemaNamen, legeStatistikDatenbankAn, pruefeEingaben, zielStatus,
+  ADMIN_BENUTZER, anlegeSchritte, ladeSchemaNamen, legeStatistikDatenbankAn, pruefeEingaben, sichereStatistikDatenbank,
+  zielStatus,
   type Schritt, type SchrittStatus, type ZielStatus,
 } from '@/services/statistikDb'
 import { useErrorService } from '@/services/errorService'
@@ -202,6 +242,8 @@ async function laden(neu = false) {
   }
 }
 
+const uebertragungZiel = ref<string | null>(null)
+
 // ── Dialog ───────────────────────────────────────────────────────────────────
 
 const dialogOffen = ref(false)
@@ -213,8 +255,14 @@ const admin = reactive({ kennwort: '', wiederholung: '' })
 const versucht = ref(false)
 const laeuft = ref(false)
 const fertig = ref(false)
-/** Schema angelegt, aber ein späterer Schritt gescheitert */
-const unvollstaendig = ref(false)
+/** Meldung, wenn ein Lauf nach dem Löschen oder Anlegen gescheitert ist */
+const abbruch = ref('')
+/** Vorhandenes Schema wird gelöscht und neu angelegt (beim Öffnen des Dialogs festgelegt) */
+const ersetzen = ref(false)
+const bestaetigt = ref(false)
+const sichert = ref(false)
+/** Dateiname der heruntergeladenen Sicherung */
+const sicherung = ref('')
 const schritte = ref<Schritt[]>([])
 
 const eingaben = () => ({
@@ -232,12 +280,16 @@ function oeffneDialog(z: ZielStatus) {
   ziel.benutzer = `svws_${z.schulnummer}`
   versucht.value = false
   fertig.value = false
-  unvollstaendig.value = false
-  schritte.value = ANLEGE_SCHRITTE.map(titel => ({ titel, status: 'offen' }))
+  abbruch.value = ''
+  ersetzen.value = z.vorhanden
+  bestaetigt.value = false
+  sicherung.value = ''
+  delete ergebnis[z.schulnummer]
+  schritte.value = anlegeSchritte(ersetzen.value).map(s => ({ titel: s.titel, status: 'offen' }))
   dialogOffen.value = true
 }
 
-/** Kennwörter sofort verwerfen – beim Schließen und nach jedem Vorgang (ADR 0020) */
+/** Kennwörter verwerfen – beim Schließen und sobald ein Lauf etwas verändert hat (ADR 0020) */
 function vergissZugaenge() {
   root.kennwort = ''
   ziel.kennwort = ''
@@ -246,32 +298,57 @@ function vergissZugaenge() {
   admin.wiederholung = ''
 }
 
+async function sichern() {
+  if (!aktuell.value) return
+  sichert.value = true
+  try {
+    const { name, inhalt } = await sichereStatistikDatenbank(auth.baseUrl, aktuell.value, { ...root })
+    const url = URL.createObjectURL(inhalt)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    sicherung.value = name
+  } catch (e) {
+    reportError(e, 'statistikdb/sichern')
+  } finally {
+    sichert.value = false
+  }
+}
+
 async function anlegen() {
   versucht.value = true
-  if (!aktuell.value || angezeigteFehler.value.length > 0) return
+  if (!aktuell.value || angezeigteFehler.value.length > 0 || (ersetzen.value && !bestaetigt.value)) return
   const z = aktuell.value
+  const plan = anlegeSchritte(ersetzen.value)
+  const erledigt = (art: string) => schritte.value[plan.findIndex(s => s.art === art)]?.status === 'ok'
   laeuft.value = true
-  schritte.value = ANLEGE_SCHRITTE.map(titel => ({ titel, status: 'offen' }))
+  abbruch.value = ''
+  schritte.value = plan.map(s => ({ titel: s.titel, status: 'offen' }))
   try {
     const ok = await legeStatistikDatenbankAn(auth.baseUrl, z, eingaben(), (i, status, meldung) => {
       schritte.value[i] = { ...schritte.value[i], status, meldung }
-    })
+    }, { ersetzen: ersetzen.value })
     if (ok) {
       ergebnis[z.schulnummer] = ziel.benutzer.trim()
       fertig.value = true
-    }
-    // Sobald das Schema angelegt ist, Liste aktualisieren; ein erneutes Anlegen ist dann nicht mehr möglich
-    if (!ok && schritte.value[1].status === 'ok') {
-      unvollstaendig.value = true
+    } else if (erledigt('anlegen')) {
+      abbruch.value = `Das Schema ${z.schema} wurde angelegt, die Einrichtung aber nicht abgeschlossen. Bitte den Dialog schließen und „Neu anlegen“ wählen.`
+      fertig.value = true
+    } else if (erledigt('loeschen')) {
+      abbruch.value = `Das Schema ${z.schema} wurde gelöscht, aber nicht neu angelegt. Bitte den Dialog schließen und „Anlegen“ wählen.`
       fertig.value = true
     }
-    if (ok || unvollstaendig.value) schemata.value = await ladeSchemaNamen()
+    // Sobald gelöscht oder angelegt wurde, Liste aktualisieren
+    if (fertig.value) schemata.value = await ladeSchemaNamen()
   } catch (e) {
     reportError(e, 'statistikdb/anlegen')
   } finally {
     laeuft.value = false
-    vergissZugaenge()
-    if (!fertig.value) versucht.value = false
+    // Ist nichts verändert worden (z. B. falsches Kennwort), bleiben die Eingaben zum Korrigieren stehen
+    if (fertig.value) vergissZugaenge()
+    else versucht.value = false
   }
 }
 
@@ -310,7 +387,7 @@ onMounted(() => laden())
 .karte-daten { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.75rem; margin: 0; }
 .karte-daten dt { color: var(--p-text-muted-color); }
 .karte-daten dd { margin: 0; }
-.karte-fuss { display: flex; justify-content: flex-end; }
+.karte-fuss { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
 .status { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; color: var(--p-text-muted-color); }
 .status--ok { color: var(--accent); }
 .status--fehler { color: #dc2626; }
@@ -324,6 +401,8 @@ onMounted(() => laden())
 .feld { display: grid; grid-template-columns: 12rem 1fr; align-items: center; gap: 0.75rem; }
 .feld label { font-size: 0.9rem; }
 .feld :deep(input), .feld :deep(.p-password) { width: 100%; }
+.sicherung { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+.bestaetigung { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.9rem; }
 .fehlerliste { margin: 0; padding-left: 1.1rem; }
 .schritte { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .schritte li { display: grid; grid-template-columns: 1.5rem auto; gap: 0 0.4rem; align-items: start; }

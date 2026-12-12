@@ -2,8 +2,8 @@
 
 ## Status
 
-Accepted – erster Schritt (Anlegen und Initialisieren); Sichern, Löschen und Neuanlegen
-vorhandener Schemata sowie die Übertragung der Daten folgen
+Accepted – Anlegen, Initialisieren sowie Sichern und Neuanlegen vorhandener Schemata; die
+Übertragung der Daten folgt
 
 ## Kontext
 
@@ -32,13 +32,13 @@ Schulnummer benannt und mit ihr initialisiert wird. Dafür braucht ASD-Split:
 
 Je Schulnummer zeigt eine Karte Zielschema (= Schulnummer) und Status (vorhanden / noch nicht
 angelegt / gesperrt). Gesperrt ist ein Ziel, wenn es so heißt wie die gemeinsame Datenbank.
-Vorhandene Schemata werden vorerst nicht angetastet.
+Vorhandene Schemata lassen sich sichern und neu anlegen (siehe unten).
 
 „Anlegen…“ öffnet einen Dialog und fragt ab:
 
 | Zugang | Zweck | Speicherung |
 |---|---|---|
-| **MariaDB-Root** (Benutzer, Kennwort) | `POST /api/schema/root/create/{schema}` | nirgends: nur im Formular und im Einmal-Client des Vorgangs, danach sofort verworfen |
+| **MariaDB-Root** (Benutzer, Kennwort) | `POST /api/schema/root/create/{schema}` | nirgends: nur im Formular und im Einmal-Client des Vorgangs (Verwerfen siehe unten) |
 | **Datenbank-Benutzer der Statistik-Datenbank** (Benutzer, Kennwort ×2) | MariaDB-Benutzer des neuen Schemas (AdminClient, Sicherungen) | nirgends: Die Schule muss ihn notieren |
 | **Admin-Kennwort** (×2) | Kennwort des SVWS-Benutzers `Admin` der Statistik-Datenbank | nirgends: Die Schule muss es notieren |
 
@@ -65,13 +65,28 @@ Ablauf mit Fortschrittsanzeige je Schritt:
 Alle Schritte laufen **in einem Durchgang**. Die Initialisierung folgt direkt auf das Anlegen, einen
 eigenen Modus „Einrichtung fortsetzen“ gibt es nicht. Ein vorhandenes Schema zeigt die Karte als
 „angelegt“. Ob es eingerichtet ist, lässt sich ohne Zugangsdaten nicht zuverlässig erkennen.
-Deshalb gibt es dort keinen Knopf, Sichern, Löschen und Neuanlegen folgt (ADR 0017). Scheitert
-ein Schritt, nachdem das Schema angelegt ist, meldet der Dialog das und verweist bis dahin auf das
-Löschen im SVWS-AdminClient.
+Scheitert ein Schritt, nachdem das Schema angelegt ist, wird es über „Neu anlegen“ ersetzt.
+
+### Vorhandenes Schema sichern und neu anlegen (ADR 0017)
+
+„Neu anlegen…“ öffnet denselben Dialog, zusätzlich mit:
+
+* **Sicherung herunterladen** (Root): `GET /api/schema/export/{schema}/sqlite`, Dateiname
+  `{schema}_sicherung_JJJJMMTT_HHMM.sqlite`. Ein eigener Knopf vor dem Löschen, denn ob die Datei
+  gespeichert wurde, kann die App nicht feststellen.
+* **Bestätigung** per Häkchen. Ohne sie bleibt „Löschen und neu anlegen“ gesperrt.
+
+Der Lauf prüft zuerst die Zugänge und löscht dann mit `POST /api/schema/root/destroy/{schema}`.
+Danach folgen dieselben Schritte wie beim Anlegen. Gelöscht wird nur ein Schema, dessen Name eine
+eingestellte Schulnummer ist und das nicht die gemeinsame Datenbank ist.
 
 Prüfungen vor dem Absenden: Pflichtfelder ausgefüllt, Benutzername nur `[A-Za-z0-9_]` (höchstens
 32 Zeichen) und nicht `root`, Kennwörter mindestens 8 Zeichen, Wiederholungen stimmen überein.
 Fehlermeldungen enthalten nie Zugangsdaten (ADR 0008/0010).
+
+Scheitert ein Lauf, ohne etwas verändert zu haben (z. B. falsches Kennwort bei der Prüfung), bleiben
+die Eingaben im Dialog stehen und lassen sich korrigieren. Nach dem Löschen oder Anlegen eines Schemas
+und beim Schließen des Dialogs werden die Kennwörter verworfen.
 
 ### Technik
 
@@ -82,9 +97,6 @@ Fehlermeldungen enthalten nie Zugangsdaten (ADR 0008/0010).
 
 ## Geplant
 
-* **Vorhandenes Schema:** Mit Root-Zugang als SQLite sichern
-  (`GET /api/schema/export/{schema}/sqlite`), nach Bestätigung löschen
-  (`/api/schema/root/destroy/{schema}`) und neu anlegen (ADR 0017).
 * **Später:** Sicherung und Neuanlage mit dem Admin-Kennwort der jeweiligen Schule, sodass beim
   Neuanlegen keine Datenbank-Zugänge mehr abgefragt werden müssen.
 * Schritte 4 und 5 aus ADR 0003: Kataloge, Schulstammdaten, Schüler, Lehrkräfte, Unterricht

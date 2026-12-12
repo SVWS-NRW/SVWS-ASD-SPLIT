@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AxiosError, AxiosHeaders } from 'axios'
-import { fehlertext, istSchulnummer, normalisiereSchulnummern, parseSchulnummern, pruefeEingaben, pruefeZugaengeAmServer, zielStatus, legeStatistikDatenbankAn } from './statistikDb'
+import { fehlertext, istSchulnummer, normalisiereSchulnummern, parseSchulnummern, pruefeEingaben, pruefeZugaengeAmServer, zielStatus, legeStatistikDatenbankAn, sichereStatistikDatenbank } from './statistikDb'
 import type { AxiosInstance } from 'axios'
 
 // Einmal-Clients für den Test von legeStatistikDatenbankAn austauschbar machen
@@ -70,13 +70,13 @@ describe('fehlertext', () => {
   const fehler = (status: number, data: unknown) =>
     new AxiosError('x', 'ERR', undefined, undefined, { status, data, statusText: '', headers: {}, config: { headers: new AxiosHeaders() } })
   it('übersetzt Anmeldefehler je Schritt', () => {
-    expect(fehlertext(fehler(401, ''), 0)).toMatch(/MariaDB-Root-Zugang/)
-    expect(fehlertext(fehler(401, ''), 1)).toMatch(/MariaDB-Root-Zugang/)
-    expect(fehlertext(fehler(403, ''), 2)).toMatch(/Admin ohne Kennwort an der neuen Datenbank wurde abgelehnt/)
-    expect(fehlertext(fehler(401, ''), 4)).toMatch(/neuen Admin-Kennwort/)
+    expect(fehlertext(fehler(401, ''), 'pruefen')).toMatch(/MariaDB-Root-Zugang/)
+    expect(fehlertext(fehler(401, ''), 'loeschen')).toMatch(/MariaDB-Root-Zugang/)
+    expect(fehlertext(fehler(403, ''), 'init')).toMatch(/Admin ohne Kennwort an der neuen Datenbank wurde abgelehnt/)
+    expect(fehlertext(fehler(401, ''), 'anmeldung')).toMatch(/neuen Admin-Kennwort/)
   })
   it('zeigt die Servermeldung', () => {
-    expect(fehlertext(fehler(400, 'Keine Schule mit der Schulnummer'), 1)).toBe('Der Server meldet HTTP 400: Keine Schule mit der Schulnummer')
+    expect(fehlertext(fehler(400, 'Keine Schule mit der Schulnummer'), 'anlegen')).toBe('Der Server meldet HTTP 400: Keine Schule mit der Schulnummer')
   })
 })
 
@@ -110,8 +110,11 @@ describe('pruefeZugaengeAmServer', () => {
 describe('legeStatistikDatenbankAn', () => {
   const eingaben = { root: { benutzer: 'root', kennwort: 'r' }, dbBenutzer: { benutzer: 'svws_1', kennwort: 'abcdefgh' }, adminKennwort: 'geheim123' }
 
-  it('läuft in einem Durchgang: prüfen, anlegen, initialisieren, Kennwort setzen, Anmeldung prüfen', async () => {
-    const aufrufe: string[] = []
+  const neuesZiel = { schulnummer: '184883', schema: '184883', vorhanden: false, sperre: null }
+  const vorhandenesZiel = { ...neuesZiel, vorhanden: true }
+
+  /** Server-Attrappe, die alle Aufrufe mitschreibt */
+  function server(aufrufe: string[]) {
     zugang.fabrik = (benutzer, kennwort) => {
       const antwort = (methode: string) => (pfad: string) => {
         aufrufe.push(`${methode} ${pfad} als ${benutzer}${kennwort ? '' : ' (ohne Kennwort)'}`)
@@ -123,18 +126,40 @@ describe('legeStatistikDatenbankAn', () => {
       }
       return { get: antwort('GET'), post: antwort('POST') } as unknown as AxiosInstance
     }
+  }
+  const ohnePruefung = (aufrufe: string[]) => aufrufe.filter(a => !a.includes('checkrootprivs') && !a.includes('exists'))
+  const nachDemAnlegen = [
+    'POST /api/schema/root/create/184883 als root',
+    'POST /db/184883/schule/init/184883 als Admin (ohne Kennwort)',
+    'GET /db/184883/benutzer als Admin (ohne Kennwort)',
+    'POST /db/184883/benutzer/1/password als Admin (ohne Kennwort)',
+    'GET /db/184883/schule/stammdaten als Admin',
+  ]
+
+  it('läuft in einem Durchgang: prüfen, anlegen, initialisieren, Kennwort setzen, Anmeldung prüfen', async () => {
+    const aufrufe: string[] = []
+    server(aufrufe)
     const status: string[] = []
-    const ok = await legeStatistikDatenbankAn('https://x', { schulnummer: '184883', schema: '184883', vorhanden: false, sperre: null }, eingaben,
-      (i, s) => { if (s !== 'laeuft') status[i] = s })
+    const ok = await legeStatistikDatenbankAn('https://x', neuesZiel, eingaben, (i, s) => { if (s !== 'laeuft') status[i] = s })
     expect(ok).toBe(true)
     expect(status).toEqual(['ok', 'ok', 'ok', 'ok', 'ok'])
-    expect(aufrufe.filter(a => !a.includes('checkrootprivs') && !a.includes('exists'))).toEqual([
-      'POST /api/schema/root/create/184883 als root',
-      'POST /db/184883/schule/init/184883 als Admin (ohne Kennwort)',
-      'GET /db/184883/benutzer als Admin (ohne Kennwort)',
-      'POST /db/184883/benutzer/1/password als Admin (ohne Kennwort)',
-      'GET /db/184883/schule/stammdaten als Admin',
-    ])
+    expect(ohnePruefung(aufrufe)).toEqual(nachDemAnlegen)
+  })
+
+  it('löscht ein vorhandenes Schema nur beim Ersetzen, und erst nach der Prüfung', async () => {
+    const aufrufe: string[] = []
+    server(aufrufe)
+    expect(await legeStatistikDatenbankAn('https://x', vorhandenesZiel, eingaben, () => {}, { ersetzen: true })).toBe(true)
+    expect(aufrufe[0]).toMatch(/checkrootprivs/)
+    expect(ohnePruefung(aufrufe)).toEqual(['POST /api/schema/root/destroy/184883 als root', ...nachDemAnlegen])
+  })
+
+  it('fasst die gemeinsame Datenbank nie an', async () => {
+    const gesperrt = { ...vorhandenesZiel, sperre: 'gemeinsame Datenbank' }
+    await expect(legeStatistikDatenbankAn('https://x', gesperrt, eingaben, () => {}, { ersetzen: true })).rejects.toThrow(/gemeinsame Datenbank/)
+    await expect(sichereStatistikDatenbank('https://x', gesperrt, eingaben.root)).rejects.toThrow(/gemeinsame Datenbank/)
+    await expect(legeStatistikDatenbankAn('https://x', { ...vorhandenesZiel, schema: 'asdsplit' }, eingaben, () => {}, { ersetzen: true }))
+      .rejects.toThrow(/kein Zielschema/)
   })
 
   it('lehnt vorhandene Schemata ab', async () => {

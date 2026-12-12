@@ -99,28 +99,40 @@ export async function ladeSchemaNamen(): Promise<string[]> {
 export type SchrittStatus = 'offen' | 'laeuft' | 'ok' | 'fehler'
 export interface Schritt { titel: string; status: SchrittStatus; meldung?: string }
 
-export const ANLEGE_SCHRITTE = [
-  'Zugänge prüfen (MariaDB-Root und Datenbank-Benutzer)',
-  'Schema anlegen (MariaDB-Root)',
-  `Mit der Schulnummer initialisieren (${ADMIN_BENUTZER} ohne Kennwort)`,
-  `Kennwort des SVWS-Benutzers ${ADMIN_BENUTZER} setzen`,
-  'Anmeldung mit dem neuen Admin-Kennwort prüfen',
-] as const
+export type SchrittArt = 'pruefen' | 'loeschen' | 'anlegen' | 'init' | 'kennwort' | 'anmeldung'
+
+const SCHRITT_TITEL: Record<SchrittArt, string> = {
+  pruefen: 'Zugänge prüfen (MariaDB-Root und Datenbank-Benutzer)',
+  loeschen: 'Vorhandenes Schema löschen (MariaDB-Root)',
+  anlegen: 'Schema anlegen (MariaDB-Root)',
+  init: `Mit der Schulnummer initialisieren (${ADMIN_BENUTZER} ohne Kennwort)`,
+  kennwort: `Kennwort des SVWS-Benutzers ${ADMIN_BENUTZER} setzen`,
+  anmeldung: 'Anmeldung mit dem neuen Admin-Kennwort prüfen',
+}
+
+/** Schritte eines Laufs; `ersetzen` = ein vorhandenes Schema wird vorher gelöscht */
+export function anlegeSchritte(ersetzen: boolean): { art: SchrittArt; titel: string }[] {
+  const arten: SchrittArt[] = ['pruefen', ...(ersetzen ? ['loeschen' as const] : []), 'anlegen', 'init', 'kennwort', 'anmeldung']
+  return arten.map(art => ({ art, titel: SCHRITT_TITEL[art] }))
+}
 
 /**
- * Legt die Statistik-Datenbank in einem Durchgang an (ADR 0017/0020): Zugänge prüfen, Schema anlegen,
- * initialisieren, Admin-Kennwort setzen, Anmeldung prüfen. Nur für noch nicht vorhandene Schemata.
+ * Legt die Statistik-Datenbank in einem Durchgang an (ADR 0017/0020): Zugänge prüfen, ggf. vorhandenes
+ * Schema löschen, Schema anlegen, initialisieren, Admin-Kennwort setzen, Anmeldung prüfen.
+ * Ein vorhandenes Schema wird nur mit `ersetzen` gelöscht; die Bestätigung holt die Oberfläche ein.
  * Die Zugangsdaten leben nur in den Einmal-Clients dieses Aufrufs.
- * `onSchritt` meldet den Fortschritt je Schritt (Index in ANLEGE_SCHRITTE).
+ * `onSchritt` meldet den Fortschritt je Schritt (Index in anlegeSchritte(ersetzen)).
  */
 export async function legeStatistikDatenbankAn(
   baseUrl: string,
   ziel: ZielStatus,
   eingaben: Pick<Eingaben, 'root' | 'dbBenutzer' | 'adminKennwort'>,
   onSchritt: (index: number, status: SchrittStatus, meldung?: string) => void,
+  { ersetzen = false }: { ersetzen?: boolean } = {},
 ): Promise<boolean> {
-  if (ziel.sperre) throw new Error(ziel.sperre)
-  if (ziel.vorhanden) throw new Error(`Das Schema ${ziel.schema} ist bereits vorhanden.`)
+  pruefeZiel(ziel)
+  if (ziel.vorhanden && !ersetzen) throw new Error(`Das Schema ${ziel.schema} ist bereits vorhanden.`)
+  if (!ziel.vorhanden && ersetzen) throw new Error(`Das Schema ${ziel.schema} ist nicht vorhanden.`)
   const schema = encodeURIComponent(ziel.schema)
   const { root, dbBenutzer: db } = eingaben
   const rootClient = createZugangsClient(baseUrl, root.benutzer.trim(), root.kennwort)
@@ -129,25 +141,27 @@ export async function legeStatistikDatenbankAn(
   const adminMit = createZugangsClient(baseUrl, ADMIN_BENUTZER, eingaben.adminKennwort)
   let dbBenutzerVorhanden = false
 
-  const schritte: (() => Promise<string>)[] = [
-    // 0. Zugänge prüfen, bevor etwas angelegt wird
-    async () => {
+  const ausfuehren: Record<SchrittArt, () => Promise<string>> = {
+    // Zugänge prüfen, bevor etwas gelöscht oder angelegt wird
+    pruefen: async () => {
       const ergebnis = await pruefeZugaengeAmServer(rootClient, root, db)
       dbBenutzerVorhanden = ergebnis.dbBenutzerVorhanden
       return ergebnis.meldung
     },
-    // 1. Schema anlegen
-    async () => {
+    loeschen: async () => {
+      await rootClient.post(`/api/schema/root/destroy/${schema}`)
+      return `Schema ${ziel.schema} gelöscht`
+    },
+    anlegen: async () => {
       await rootClient.post(`/api/schema/root/create/${schema}`, { user: db.benutzer.trim(), password: db.kennwort })
       return `Schema ${ziel.schema} angelegt, Datenbank-Benutzer ${db.benutzer.trim()} ${dbBenutzerVorhanden ? 'berechtigt' : 'neu angelegt'}`
     },
-    // 2. Direkt danach initialisieren
-    async () => {
+    // Direkt danach initialisieren
+    init: async () => {
       await adminOhne.post(`/db/${schema}/schule/init/${ziel.schulnummer}`)
       return `mit Schulnummer ${ziel.schulnummer} initialisiert`
     },
-    // 3. Admin-Kennwort setzen
-    async () => {
+    kennwort: async () => {
       const { data } = await adminOhne.get<{ id: number; name: string | null }[]>(`/db/${schema}/benutzer`)
       const admin = data.find(b => (b.name ?? '').toLowerCase() === ADMIN_BENUTZER.toLowerCase())
       if (!admin) throw new Error(`Der SVWS-Benutzer ${ADMIN_BENUTZER} wurde in der neuen Datenbank nicht gefunden.`)
@@ -155,24 +169,52 @@ export async function legeStatistikDatenbankAn(
       await adminOhne.post(`/db/${schema}/benutzer/${admin.id}/password`, JSON.stringify(eingaben.adminKennwort))
       return `Kennwort für ${ADMIN_BENUTZER} gesetzt`
     },
-    // 4. Anmeldung mit dem neuen Kennwort prüfen
-    async () => {
+    anmeldung: async () => {
       const { data } = await adminMit.get(`/db/${schema}/schule/stammdaten`)
       if (String(data?.schulNr) !== ziel.schulnummer) throw new Error(`Die neue Datenbank meldet Schulnummer ${data?.schulNr}.`)
       return [data.bezeichnung1, data.bezeichnung2].filter(Boolean).join(' ') || `Schulnummer ${data.schulNr}`
     },
-  ]
+  }
 
-  for (const [i, schritt] of schritte.entries()) {
+  for (const [i, { art }] of anlegeSchritte(ersetzen).entries()) {
     onSchritt(i, 'laeuft')
     try {
-      onSchritt(i, 'ok', await schritt())
+      onSchritt(i, 'ok', await ausfuehren[art]())
     } catch (e) {
-      onSchritt(i, 'fehler', fehlertext(e, i))
+      onSchritt(i, 'fehler', fehlertext(e, art))
       return false
     }
   }
   return true
+}
+
+/** Nur Schulnummern-Schemata sind Ziel, nie die gemeinsame Datenbank (ADR 0017) */
+function pruefeZiel(ziel: ZielStatus): void {
+  if (ziel.sperre) throw new Error(ziel.sperre)
+  if (!istSchulnummer(ziel.schema) || ziel.schema !== ziel.schulnummer) throw new Error(`${ziel.schema} ist kein Zielschema.`)
+}
+
+/** Sicherung eines vorhandenen Zielschemas als SQLite-Datei (ADR 0017) */
+export async function sichereStatistikDatenbank(
+  baseUrl: string,
+  ziel: ZielStatus,
+  root: Zugang,
+  jetzt = new Date(),
+): Promise<{ name: string; inhalt: Blob }> {
+  pruefeZiel(ziel)
+  if (!root.benutzer.trim() || !root.kennwort) throw new Error('Bitte den MariaDB-Root-Zugang angeben.')
+  const client = createZugangsClient(baseUrl, root.benutzer.trim(), root.kennwort)
+  try {
+    const { data } = await client.get<Blob>(`/api/schema/export/${encodeURIComponent(ziel.schema)}/sqlite`, {
+      responseType: 'blob',
+      headers: { Accept: 'application/vnd.sqlite3' },
+    })
+    const z = (n: number) => String(n).padStart(2, '0')
+    const stempel = `${jetzt.getFullYear()}${z(jetzt.getMonth() + 1)}${z(jetzt.getDate())}_${z(jetzt.getHours())}${z(jetzt.getMinutes())}`
+    return { name: `${ziel.schema}_sicherung_${stempel}.sqlite`, inhalt: data }
+  } catch (e) {
+    throw new Error(fehlertext(e, 'pruefen'))
+  }
 }
 
 /**
@@ -200,14 +242,14 @@ export async function pruefeZugaengeAmServer(
 }
 
 /** Verständliche Meldung ohne Zugangsdaten (ADR 0008/0010) */
-export function fehlertext(e: unknown, schritt: number): string {
+export function fehlertext(e: unknown, art: SchrittArt): string {
   if (isAxiosError(e)) {
     const status = e.response?.status
     const server = typeof e.response?.data === 'string' ? e.response.data
       : typeof e.response?.data?.message === 'string' ? e.response.data.message : ''
     if (status === 401 || status === 403) {
-      if (schritt <= 1) return 'Der MariaDB-Root-Zugang wurde abgelehnt. Bitte Benutzer und Kennwort prüfen.'
-      if (schritt === 4) return 'Die Anmeldung mit dem neuen Admin-Kennwort wurde abgelehnt.'
+      if (art === 'pruefen' || art === 'loeschen' || art === 'anlegen') return 'Der MariaDB-Root-Zugang wurde abgelehnt. Bitte Benutzer und Kennwort prüfen.'
+      if (art === 'anmeldung') return 'Die Anmeldung mit dem neuen Admin-Kennwort wurde abgelehnt.'
       return `Die Anmeldung als ${ADMIN_BENUTZER} ohne Kennwort an der neuen Datenbank wurde abgelehnt${server ? ` (${server.slice(0, 200)})` : ''}.`
     }
     if (status === 409) return `Konflikt: ${server || 'Schema oder Benutzer existiert bereits.'}`

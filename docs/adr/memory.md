@@ -35,7 +35,8 @@ Technik, Aussehen und Konventionen sind 1:1 von **SVWS-Prognos** übernommen
 | Abschnitte | aktueller (1. Hj.) + letzter vor den Sommerferien (ADR 0016) |
 | Zielschemata | Name = Schulnummer, SQLite-Sicherung vor Neuanlage (ADR 0017) |
 | Lehrkräfte / Unterricht | Vorgabe der Anwender, Schüleranzahl je Schulnummer als Hilfe (ADR 0018) |
-| Statistik-Datenbanken | 🟡 Anlegen + Initialisieren + Prüfen (ADR 0020, `/statistik-datenbanken`); Root, DB-Benutzer und Admin-Kennwort werden abgefragt, nie gespeichert. Ein Durchgang: prüfen → anlegen → init → Admin-Kennwort → Anmeldung prüfen; vorhandene Schemata = „angelegt“ (kein Knopf). Sichern/Neuanlegen vorhandener Schemata und Übertragung fehlen |
+| Statistik-Datenbanken | 🟡 Anlegen + Initialisieren + Prüfen (ADR 0020, `/statistik-datenbanken`); Root, DB-Benutzer und Admin-Kennwort werden abgefragt, nie gespeichert. Ein Durchgang: prüfen → (löschen) → anlegen → init → Admin-Kennwort → Anmeldung prüfen; vorhandene Schemata: SQLite-Sicherung und „Neu anlegen“ mit Bestätigung |
+| Übertragung | ✅ ADR 0021: Grundgerüst, Lehrkräfte, Klassen, Kurse, Schüler, Unterricht (`services/uebertragung*.ts`, `unterrichtPlan.ts`, `UebertragungDialog.vue`). Test 12.12.2026: 184883 527 Schüler/125 Lehrkräfte/30 Kurse/3873 Leistungen, 190860 373/103/30/2611; Lehrerstunden 759 = 477 + 282, ohne Fehler. Lehrkräfte der Schulleitung lassen sich erst nach `DELETE /lehrer/schulleitung/multiple` löschen. Admin-Kennwort der Ziele in `.env` (`SVWS_ZIEL_ADMIN_PASSWORD`) |
 | Einstellungen | ✅ `/einstellungen`: Schulnummern in globaler Client-Config (`SVWS-ASD-Split` / `schulnummern`), Stand `asdsplit`: `["184883","190860"]` |
 
 ## Testdatenbank
@@ -50,6 +51,8 @@ Technik, Aussehen und Konventionen sind 1:1 von **SVWS-Prognos** übernommen
 | Herkunftsschule | alle Schüler ab Jg. 05 (530, inkl. Abschlussschüler) kommen von 190860 (Katalog-ID 213), Entlassjahrgang 04, Wechsel Sek I passend zum Jahrgang, erste Schulform Sek I GE – `scripts/testdaten-herkunft.mjs` |
 | 2026/1 | 825 Schüler (750 aktiv, 75 Neuaufnahme), 180 Lehrkräfte – SVWS-MockFactory `--full-setup` |
 | Unterricht 2026/1 | 6525 Leistungsdaten, 42 jahrgangsübergreifende Kurse (Jg. 04+05, 01–03, 07–10) – `scripts/testdaten-unterricht.mjs` |
+| Klassenart / Organisationsform | alle 825 Schüler 2026/1: 7002 (Regelklasse) / 3001001 (Halbtag), aus der Klasse übernommen – `scripts/testdaten-klassenart.mjs` |
+| EP-Jahre | alle Schüler Jg. 01 und 02 (2026/1): E2 (`idEpJahre` 2) – `scripts/testdaten-epjahre.mjs` |
 | Lehrkräfte 2026/1 | 79 Stammschule 190860, 101 Stammschule 184883 (Feld `stammschulnummer` der Personalabschnittsdaten); 33 mit Einsatzstatus A (auch an der anderen Schulnummer tätig); Teilzeit P 28 / GE 24; Pflichtstundensoll Vollzeit 28 bzw. 25,5 – `scripts/testdaten-lehrer.mjs` (ALTH, ID 92, von Hand gepflegt und ausgenommen) |
 | Lehrämter 2026/1 | je Lehrkraft 1 Lehramt (04 Grundschule 51, 00 Primarstufe 12, 19 Sek I + Primarstufe 34, 17 HRGe 42, 20 Sek I 16, 27 GyGe 20, 96 ohne Staatsprüfung 5) mit 2–3 Lehrbefähigungen; 381 Unterrichtsfächer – `scripts/testdaten-lehrer-qualifikation.mjs` |
 | 2025/2 | Klassen 10a–c, 80 Schüler mit Status 8 (Abschluss) – `scripts/testdaten-abschluss.mjs`; Abschlüsse MSA-Q 30, MSA 26, EESA 14, ESA 7, OA 3; Entlassdatum 17.07.2026, Entlassjahrgang 10 |
@@ -93,6 +96,7 @@ Schüler eines Abschnitts deshalb über Lernabschnitt bzw. Klasse des Abschnitts
 | `GET /config/db/schemata` (Server-Wurzel) | vorhandene Schemata |
 | `POST /api/schema/root/create/{schema}` (Root, Body `{user,password}`), `POST /db/{schema}/schule/init/{schulnummer}` (**SVWS-`Admin` ohne Kennwort**, nicht der DB-Benutzer), `POST /db/{schema}/benutzer/{id}/password` (JSON-String) | Statistik-Datenbank anlegen und Admin-Kennwort setzen (ADR 0020) |
 | `POST /api/schema/root/user/checkrootprivs`, `GET …/root/user/{user}/exists`, `POST …/root/user/checkpwd` (alle mit Root, Body `{user,password}`, Antwort `true`/`false`) | Zugänge vor dem Anlegen prüfen; DB-Benutzer dürfen mehrfach verwendet werden |
+| `GET /api/schema/export/{schema}/sqlite`, `POST /api/schema/root/destroy/{schema}` (Root) | vorhandene Statistik-Datenbank sichern und löschen (ADR 0017/0020) |
 | `GET /schule/vermerkarten`, `GET /schueler/vermerke/vermerkart/{id}` | Testdaten-Skripte, später Zuordnung |
 | `POST /schule/schuljahresabschnitte/vor-erstem` (ab Server 1.6) | `scripts/testdaten-abschluss.mjs` |
 

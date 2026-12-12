@@ -43,6 +43,8 @@ Schüler). Für aktive Schüler ist es deshalb ungeeignet.
 Wer geprüft wird, legt ADR 0016 fest: Schüler im aktuellen Abschnitt sowie Abgänger und
 Abschlussschüler aus dem Abschnitt vor den Sommerferien.
 
+Bei der Übertragung lassen sich offene und mehrdeutige Schüler nach Bestätigung auslassen (ADR 0021).
+
 ## Offene Punkte
 
 1. **Schüler ohne Vermerk:** Gelten sie automatisch als Schüler der Schulnummer der gemeinsamen

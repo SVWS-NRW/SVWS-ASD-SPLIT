@@ -23,7 +23,7 @@ Accepted (übernommen aus SVWS-Prognos)
 
 Für das Anlegen der Statistik-Datenbanken werden der MariaDB-Root-Zugang und der neue
 Datenbank-Benutzer im Dialog abgefragt (ADR 0020). Sie leben nur im Formular und in einem
-Einmal-Client und werden nach dem Vorgang verworfen.
+Einmal-Client und werden verworfen, sobald der Vorgang etwas verändert hat oder der Dialog schließt.
 
 ## Konsequenzen
 
