@@ -18,10 +18,27 @@
         </div>
         <div class="field">
           <label for="schema">Schema</label>
+          <div v-if="schemaOptions.length > 0" class="select-wrap">
+            <select
+              id="schema"
+              class="p-inputtext p-component schema-select"
+              :value="selectValue"
+              :disabled="loading"
+              @change="onSchemaSelect"
+            >
+              <option value="" disabled>Datenbank wählen …</option>
+              <option v-for="name in schemaOptions" :key="name" :value="name">{{ name }}</option>
+              <option :value="MANUAL">Andere (manuell eingeben) …</option>
+            </select>
+            <i class="pi pi-chevron-down select-arrow" aria-hidden="true" />
+          </div>
           <InputText
-            id="schema"
+            v-if="showManualInput"
+            :id="schemaOptions.length > 0 ? 'schema-manuell' : 'schema'"
             v-model="form.schema"
             placeholder="gemeinsame Datenbank"
+            aria-label="Schema (manuelle Eingabe)"
+            autocomplete="off"
             :disabled="loading"
           />
         </div>
@@ -59,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { version } from '../../package.json'
 import { useRouter } from 'vue-router'
 import InputText from 'primevue/inputtext'
@@ -67,15 +84,41 @@ import Password from 'primevue/password'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { useAuthStore } from '@/stores/auth'
+import { fetchSchemaList } from '@/utils/schemaList'
 import LegalFooter from '@/components/LegalFooter.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
 
+// Zuletzt erfolgreich verwendete Verbindung (nur URL und Schema, nie Zugangsdaten).
+const STORAGE_KEY = 'svws-asd-split.verbindung'
+
+function loadLastConnection(): { baseUrl: string, schema: string } {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
+    if (parsed && typeof parsed === 'object') {
+      const { baseUrl, schema } = parsed as { baseUrl?: unknown, schema?: unknown }
+      return {
+        baseUrl: typeof baseUrl === 'string' ? baseUrl : '',
+        schema: typeof schema === 'string' ? schema : '',
+      }
+    }
+  } catch { /* Lesefehler ignorieren */ }
+  return { baseUrl: '', schema: '' }
+}
+
+function saveLastConnection(baseUrl: string, schema: string): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ baseUrl, schema }))
+  } catch { /* Schreibfehler ignorieren */ }
+}
+
+// Vorrang: .env (Dev), dann gespeicherter Wert
+const last = loadLastConnection()
 const form = ref({
-  baseUrl: import.meta.env.DEV ? (import.meta.env.VITE_SVWS_URL ?? '') : '',
-  schema: import.meta.env.DEV ? (import.meta.env.VITE_SVWS_SCHEMA ?? '') : '',
+  baseUrl: (import.meta.env.DEV ? import.meta.env.VITE_SVWS_URL : '') || last.baseUrl,
+  schema: (import.meta.env.DEV ? import.meta.env.VITE_SVWS_SCHEMA : '') || last.schema,
   username: import.meta.env.DEV ? (import.meta.env.VITE_SVWS_USERNAME ?? '') : '',
   password: import.meta.env.DEV ? (import.meta.env.VITE_SVWS_PASSWORD ?? '') : '',
 })
@@ -83,11 +126,62 @@ const form = ref({
 const loading = ref(false)
 const fehler = ref('')
 
+// Verfügbare Schemata des Servers (leer: nicht erreichbar bzw. keine Liste → nur Textfeld)
+const MANUAL = '__manual__'
+const schemaOptions = ref<string[]>([])
+const manualMode = ref(false)
+let schemaTimer: ReturnType<typeof setTimeout> | null = null
+let schemaAbort: AbortController | null = null
+
+const showManualInput = computed(() => schemaOptions.value.length === 0 || manualMode.value)
+const selectValue = computed(() => {
+  if (manualMode.value) return MANUAL
+  return schemaOptions.value.includes(form.value.schema) ? form.value.schema : ''
+})
+
+function onSchemaSelect(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  if (value === MANUAL) {
+    manualMode.value = true
+    form.value.schema = ''
+  } else {
+    manualMode.value = false
+    form.value.schema = value
+  }
+}
+
+function scheduleSchemaLoad() {
+  if (schemaTimer) clearTimeout(schemaTimer)
+  schemaAbort?.abort()
+  schemaOptions.value = []
+  manualMode.value = false
+  if (!form.value.baseUrl.trim()) return
+  schemaTimer = setTimeout(async () => {
+    const controller = new AbortController()
+    schemaAbort = controller
+    // Selbstsignierte Zertifikate werden im Tool generell akzeptiert (Electron/Dev-Proxy)
+    const names = await fetchSchemaList(form.value.baseUrl, true, controller.signal)
+    if (controller.signal.aborted) return
+    schemaOptions.value = names
+    // Vorbelegter Wert nicht in der Liste: "Andere …" wählen, Wert im Textfeld behalten
+    if (names.length > 0 && form.value.schema.trim() !== '' && !names.includes(form.value.schema)) {
+      manualMode.value = true
+    }
+  }, 600)
+}
+
+watch(() => form.value.baseUrl, scheduleSchemaLoad, { immediate: true })
+onBeforeUnmount(() => {
+  if (schemaTimer) clearTimeout(schemaTimer)
+  schemaAbort?.abort()
+})
+
 async function handleConnect() {
   fehler.value = ''
   loading.value = true
   try {
     await auth.connect(form.value)
+    saveLastConnection(form.value.baseUrl, form.value.schema)
     router.push({ name: 'dashboard' })
   } catch {
     fehler.value = 'Verbindung fehlgeschlagen. Bitte URL, Schema und Zugangsdaten prüfen.'
@@ -156,6 +250,27 @@ h1 {
 .field label {
   font-size: 0.875rem;
   font-weight: 500;
+}
+
+.select-wrap {
+  position: relative;
+}
+
+.schema-select {
+  width: 100%;
+  appearance: none;
+  padding-right: 2.25rem;
+  cursor: pointer;
+}
+
+.select-arrow {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.75rem;
+  pointer-events: none;
+  opacity: 0.7;
 }
 
 .field :deep(input),

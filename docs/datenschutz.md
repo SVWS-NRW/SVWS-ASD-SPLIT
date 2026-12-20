@@ -11,7 +11,7 @@ SVWS ASD-Split sendet Daten nur dann an einen Server, wenn Sie sich ausdrücklic
 
 Benutzername und Passwort werden ausschließlich temporär im Arbeitsspeicher gehalten.
 
-- Es werden **keine** Zugangsdaten in `localStorage`, `sessionStorage`, Cookies oder Dateien gespeichert.
+- Es werden **keine** Zugangsdaten (Benutzername, Passwort) in `localStorage`, `sessionStorage`, Cookies oder Dateien gespeichert.
 - Nach dem Beenden der App oder einem Seiten-Reload sind alle Zugangsdaten unwiderruflich gelöscht.
 
 ## 3. Schutz der Schülerdaten
@@ -24,6 +24,7 @@ Benutzername und Passwort werden ausschließlich temporär im Arbeitsspeicher ge
 
 - Kein Tracking, keine Cookies, keine Drittserver.
 - Die Theme-Einstellung (Hell/Dunkel) wird im `localStorage` gespeichert — ohne Bezug zu Schüler- oder Zugangsdaten.
+- Nach einer erfolgreichen Anmeldung werden die zuletzt verwendete Server-URL und der Schemaname im `localStorage` gespeichert, um das Anmeldeformular vorzubelegen — ohne Zugangsdaten.
 
 ## 5. Empfehlungen
 

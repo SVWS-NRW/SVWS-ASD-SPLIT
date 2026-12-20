@@ -53,8 +53,74 @@ function dynamicProxy(): Plugin {
   }
 }
 
+function schemaListProxy(): Plugin {
+  const readBody = (req: http.IncomingMessage): Promise<string> => new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', reject)
+  })
+  const sendJson = (res: http.ServerResponse, status: number, payload: unknown) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+    res.end(JSON.stringify(payload))
+  }
+
+  return {
+    name: 'schema-list-proxy',
+    configureServer(server) {
+      // Ruft {baseUrl}/config/db/schemata (ohne Anmeldung) serverseitig ab.
+      server.middlewares.use('/api/svws/schemas', async (req, res) => {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Nur POST wird unterstützt.' })
+          return
+        }
+        let target: URL
+        let trustSelfSigned = false
+        try {
+          const body = JSON.parse(await readBody(req)) as { baseUrl?: unknown, trustSelfSigned?: unknown }
+          if (typeof body.baseUrl !== 'string') throw new Error('baseUrl')
+          trustSelfSigned = body.trustSelfSigned === true
+          target = new URL(`${body.baseUrl.trim().replace(/\/+$/, '')}/config/db/schemata`)
+          if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new Error('protocol')
+        } catch {
+          sendJson(res, 400, { error: 'Ungültige Parameter.' })
+          return
+        }
+
+        const isHttps = target.protocol === 'https:'
+        const upstreamReq = (isHttps ? https : http).request({
+          hostname: target.hostname,
+          port: target.port || (isHttps ? '443' : '80'),
+          path: target.pathname + target.search,
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          rejectUnauthorized: isHttps ? !trustSelfSigned : undefined,
+          timeout: 5000,
+        }, (upstream) => {
+          const chunks: Buffer[] = []
+          upstream.on('data', chunk => chunks.push(chunk))
+          upstream.on('end', () => {
+            const status = upstream.statusCode ?? 502
+            if (status >= 200 && status < 300) {
+              res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+              res.end(Buffer.concat(chunks))
+            } else {
+              sendJson(res, status, { error: `Schema-Liste nicht verfügbar (${status}).` })
+            }
+          })
+        })
+        upstreamReq.on('timeout', () => upstreamReq.destroy(new Error('Zeitüberschreitung')))
+        upstreamReq.on('error', (error) => {
+          if (!res.headersSent) sendJson(res, 502, { error: error.message || 'Server nicht erreichbar.' })
+        })
+        upstreamReq.end()
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [vue(), removeModuleType(), dynamicProxy()],
+  plugins: [vue(), removeModuleType(), dynamicProxy(), schemaListProxy()],
   base: './',
   resolve: {
     alias: {

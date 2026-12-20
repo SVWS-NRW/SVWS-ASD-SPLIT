@@ -58,7 +58,7 @@ Schnelleinstieg für neue Entwicklungssitzungen: [docs/adr/memory.md](docs/adr/m
 
 ```bash
 npm install
-cp .env.example .env    # optional: Anmeldeformular im Dev-Server vorbelegen
+cp .env.example .env    # optional: Anmeldeformular im Dev-Server vorbelegen (Schema-Auswahl: docs/verbindung.md)
 npm run dev             # Dev-Server auf http://localhost:5173 (mit SVWS-Proxy)
 npx vitest run          # Tests
 npm run build           # Statisches Bundle → dist/
